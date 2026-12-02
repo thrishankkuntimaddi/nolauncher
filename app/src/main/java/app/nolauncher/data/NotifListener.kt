@@ -1,5 +1,6 @@
 package app.nolauncher.data
 
+import android.os.Build
 import android.annotation.SuppressLint
 import android.app.Notification
 import android.content.ComponentName
@@ -74,7 +75,7 @@ class NotifListener : NotificationListenerService() {
         }
 
         fun rebind(context: Context) {
-            runCatching { requestRebind(component(context)) }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) runCatching { requestRebind(component(context)) }
         }
     }
 }

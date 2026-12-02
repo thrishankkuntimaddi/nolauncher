@@ -43,7 +43,7 @@ It doesn't give you more ways to open things — it gives you fewer, and holds y
 
 ## Build
 
-Requires JDK 17 and the Android SDK (compileSdk 36). Min Android 8.0.
+Requires JDK 17 and the Android SDK (compileSdk 36). Min Android 5.0.
 
 ```sh
 ./gradlew assembleDebug

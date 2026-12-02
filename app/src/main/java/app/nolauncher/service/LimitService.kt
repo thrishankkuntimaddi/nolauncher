@@ -1,5 +1,7 @@
 package app.nolauncher.service
 
+import android.os.Build
+import androidx.core.content.ContextCompat
 import android.accessibilityservice.AccessibilityService
 import android.app.KeyguardManager
 import android.content.ComponentName
@@ -71,12 +73,12 @@ class LimitService : AccessibilityService() {
     override fun onServiceConnected() {
         val app = application as NoLauncherApp
         limits = app.limits
-        power = getSystemService(PowerManager::class.java)
-        keyguard = getSystemService(KeyguardManager::class.java)
-        wm = getSystemService(WindowManager::class.java)
+        power = ContextCompat.getSystemService(this, PowerManager::class.java)!!
+        keyguard = ContextCompat.getSystemService(this, KeyguardManager::class.java)!!
+        wm = ContextCompat.getSystemService(this, WindowManager::class.java)!!
         transparent = buildSet {
             add("com.android.systemui")
-            getSystemService(InputMethodManager::class.java)?.inputMethodList?.forEach { add(it.packageName) }
+            ContextCompat.getSystemService(this@LimitService, InputMethodManager::class.java)?.inputMethodList?.forEach { add(it.packageName) }
         }
         running = true
     }
@@ -129,6 +131,7 @@ class LimitService : AccessibilityService() {
     }.getOrDefault("")
 
     private fun showPill(text: String) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.LOLLIPOP_MR1) return
         val view = pill ?: TextView(this).apply {
             setTextColor(Color.WHITE)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)

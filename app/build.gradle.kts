@@ -13,10 +13,10 @@ android {
 
     defaultConfig {
         applicationId = "app.nolauncher"
-        minSdk = 26
+        minSdk = 21
         targetSdk = 36
-        versionCode = 8
-        versionName = "1.7"
+        versionCode = 9
+        versionName = "1.8"
     }
 
     // Release signing: reads a keystore.properties kept OUTSIDE the repo.

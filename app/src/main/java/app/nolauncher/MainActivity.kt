@@ -705,6 +705,9 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun toggleFocus() {
+        if (!focus.isSupported) {
+            toast("Focus needs Android 6 or newer"); return
+        }
         if (!focus.hasAccess) {
             toast("Allow access so Focus can silence notifications")
             safeStart(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS))
