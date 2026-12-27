@@ -1,5 +1,6 @@
 package app.nolauncher.data
 
+import androidx.core.content.ContextCompat
 import android.content.ComponentName
 import android.content.Context
 import android.content.pm.LauncherApps
@@ -29,8 +30,8 @@ data class AppEntry(
 
 /** Loads launchable activities for every user profile and keeps them fresh. Labels only — no icons. */
 class AppRepository(private val context: Context) {
-    private val launcherApps = context.getSystemService(LauncherApps::class.java)
-    private val userManager = context.getSystemService(UserManager::class.java)
+    private val launcherApps = ContextCompat.getSystemService(context, LauncherApps::class.java)!!
+    private val userManager = ContextCompat.getSystemService(context, UserManager::class.java)!!
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val mutex = Mutex()
 

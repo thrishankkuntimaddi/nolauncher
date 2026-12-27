@@ -1,5 +1,6 @@
 package app.nolauncher.data
 
+import android.os.Build
 import android.content.Context
 import android.content.pm.ApplicationInfo
 import org.json.JSONArray
@@ -189,9 +190,9 @@ object GroupSeeder {
 
     fun groupOf(context: Context, app: AppEntry): String {
         val label = app.label.lowercase()
-        val category = runCatching {
+        val category = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) runCatching {
             context.packageManager.getApplicationInfo(app.packageName, 0).category
-        }.getOrDefault(-1)
+        }.getOrDefault(-1) else -1
         return (rules.firstOrNull { app.packageName in it.packages }
             ?: rules.firstOrNull { r -> r.words.any { matches(label, it) } }
             ?: rules.firstOrNull { category in it.categories })?.name ?: OTHER
@@ -228,19 +229,6 @@ object GroupSeeder {
         listOf("com.vivo.notes", "com.google.android.keep"),
         listOf("com.google.android.apps.photos", "com.vivo.gallery"),
         max = 8,
-    )
-
-    /** Swipe right → people. */
-    fun leftPanel(apps: List<AppEntry>) = pick(
-        apps,
-        listOf("com.android.contacts", "com.google.android.dialer", "com.android.dialer", "com.samsung.android.dialer"),
-        listOf("com.whatsapp"),
-        listOf("com.google.android.apps.messaging", "com.android.mms", "com.samsung.android.messaging"),
-        listOf("com.google.android.gm"),
-        listOf("org.telegram.messenger"),
-        listOf("com.microsoft.office.outlook"),
-        listOf("com.truecaller"),
-        max = Prefs.MAX_PANEL,
     )
 
     /** Swipe left → money. */

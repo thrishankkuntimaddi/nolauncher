@@ -34,8 +34,6 @@ class Prefs(context: Context) {
 
     /** Small monochrome icons in the bottom pill. */
     val dock = KeyList(K_DOCK, MAX_DOCK)
-    /** Panel that slides in from the left (swipe right on home). */
-    val leftPanel = KeyList(K_LEFT, MAX_PANEL)
     /** Panel that slides in from the right (swipe left on home). */
     val rightPanel = KeyList(K_RIGHT, MAX_PANEL)
 
@@ -56,11 +54,38 @@ class Prefs(context: Context) {
             val cur = _flow.value
             if (key in cur) { set(cur - key); return true }
             if (cur.size >= max) return false
+            unplace(key)
             set(cur + key)
             return true
         }
 
         fun remove(key: String) { if (key in _flow.value) set(_flow.value - key) }
+    }
+
+    init { dedupe() }
+
+    /** Where an app sits now, in words; null if it's only in All apps. */
+    fun placeOf(key: String): String? = when (key) {
+        in _pinned.value -> "Home"
+        in rightPanel.flow.value -> "Swipe left"
+        in dock.flow.value -> "Dock"
+        else -> null
+    }
+
+    /** An app lives in one place only: adding it somewhere takes it out of where it was. */
+    private fun unplace(key: String) {
+        if (key in _pinned.value) setPinned(key, false)
+        dock.remove(key)
+        rightPanel.remove(key)
+    }
+
+    /** Clears duplicates from older versions or the automatic layout: home wins, then swipe left, then the dock. */
+    fun dedupe() {
+        val home = _pinned.value.toSet()
+        val panel = rightPanel.flow.value.filter { it !in home }
+        if (panel != rightPanel.flow.value) rightPanel.set(panel)
+        val rest = dock.flow.value.filter { it !in home && it !in panel }
+        if (rest != dock.flow.value) dock.set(rest)
     }
 
     fun setGroups(groups: List<AppGroup>) {
@@ -92,7 +117,7 @@ class Prefs(context: Context) {
         val next = when {
             pin && key in cur -> cur
             pin && cur.size >= MAX_PINNED -> return false
-            pin -> cur + key
+            pin -> { unplace(key); cur + key }
             else -> cur - key
         }
         _pinned.value = next
@@ -113,7 +138,7 @@ class Prefs(context: Context) {
         sp.edit { putStringSet(K_HIDDEN, next) }
         if (hide) {
             setPinned(key, false)
-            dock.remove(key); leftPanel.remove(key); rightPanel.remove(key)
+            dock.remove(key); rightPanel.remove(key)
         }
     }
 
@@ -132,7 +157,6 @@ class Prefs(context: Context) {
         private const val K_GROUPS_SEEDED = "groups_seeded"
         private const val K_LAYOUT_VERSION = "layout_version"
         private const val K_DOCK = "dock"
-        private const val K_LEFT = "panel_left"
         private const val K_RIGHT = "panel_right"
         const val MAX_DOCK = 12
         const val MAX_PANEL = 10

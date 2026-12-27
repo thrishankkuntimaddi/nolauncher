@@ -47,12 +47,12 @@ fun panelWidth(screen: Dp): Dp = min(screen - ICON_STRIP, 520.dp)
 /**
  * progress: 0 = closed, +1 = left panel fully open (came from a swipe right),
  * -1 = right panel fully open (came from a swipe left). Home slides aside and stays visible in the
- * remaining strip. Everything stays pure black: names only, no tint, no icons.
+ * remaining strip. The left panel holds the widgets, the right one app names. Pure black, no tint.
  */
 @Composable
 fun SidePanels(
     progress: Float,
-    left: List<AppEntry>,
+    left: @Composable () -> Unit,
     right: List<AppEntry>,
     onDrag: (dxFraction: Float) -> Unit,
     onDragEnd: () -> Unit,
@@ -87,10 +87,13 @@ fun SidePanels(
                 .then(dragMod)
                 .pointerInput(fromLeft) { detectTapGestures(onLongPress = { onEdit(fromLeft) }) }
                 // Same frame as home, so both columns share one centre line.
-                .systemBarsPadding()
-                .padding(bottom = BAR_SPACE),
+                .then(if (fromLeft) Modifier else Modifier.systemBarsPadding().padding(bottom = BAR_SPACE)),
         ) {
-            val apps = if (fromLeft) left else right
+            if (fromLeft) {
+                left()
+                return@Box
+            }
+            val apps = right
             // Rows share home's grid: same height, and when the two lists differ by an odd
             // number of apps, nudge by half a row so every name sits level with an icon.
             val nudge = if ((homeCount - apps.size) % 2 != 0 && homeCount > 0) HOME_ROW / 2 else 0.dp

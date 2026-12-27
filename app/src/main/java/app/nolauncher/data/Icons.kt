@@ -1,5 +1,6 @@
 package app.nolauncher.data
 
+import androidx.core.content.ContextCompat
 import android.content.Context
 import android.content.pm.LauncherApps
 import android.graphics.Bitmap
@@ -19,7 +20,7 @@ import kotlinx.coroutines.withContext
  * the logo into soft white tones so every icon matches the black UI.
  */
 class IconLoader(context: Context) {
-    private val launcherApps = context.getSystemService(LauncherApps::class.java)
+    private val launcherApps = ContextCompat.getSystemService(context, LauncherApps::class.java)!!
     private val cache = LruCache<String, ImageBitmap>(160)
 
     fun peek(app: AppEntry, sizePx: Int): ImageBitmap? = cache.get("${app.key}@$sizePx")
@@ -40,7 +41,7 @@ class IconLoader(context: Context) {
         val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bmp)
 
-        if (icon is AdaptiveIconDrawable) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && icon is AdaptiveIconDrawable) {
             // Adaptive layers are 108dp with a 72dp visible window: scale so the window fills [size].
             val pad = size / 4
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {

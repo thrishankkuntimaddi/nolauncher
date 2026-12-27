@@ -5,6 +5,20 @@
     <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
     <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
 
+    <!-- Weather widget: only used once you've chosen a city. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Battery widget: names and battery levels of connected Bluetooth devices. -->
+    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <!-- Calendar widget: today's events. -->
+    <uses-permission android:name="android.permission.READ_CALENDAR" />
+    <!-- Steps widget. -->
+    <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION" />
+
+    <!-- None of these should keep the app off phones or tablets that lack them. -->
+    <uses-feature android:name="android.hardware.bluetooth" android:required="false" />
+    <uses-feature android:name="android.hardware.sensor.stepcounter" android:required="false" />
+
     <queries>
         <intent>
             <action android:name="android.intent.action.MAIN" />

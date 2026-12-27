@@ -19,11 +19,12 @@ Website (GitHub Pages, from `docs/`): https://thrishankkuntimaddi.github.io/nola
 - Short description (80 chars) and full description (4000) — the website text works as a start
 - Category: **Personalization**; contact email; **Privacy policy URL**: `https://thrishankkuntimaddi.github.io/nolauncher/privacy.html`
 - Content rating questionnaire (no violence etc. → Everyone), Target audience: 18+ / not for children
-- **Data safety**: no data collected, no data shared; data stays on device.
+- **Data safety**: the developer collects nothing. The optional weather widget sends the chosen city (and, as with any request, the IP address) to Open-Meteo; review the form's location answers with that in mind. Open-Meteo's free API is for non-commercial use.
 
 ## Sensitive permissions — declarations Play will ask for
 
 - **AccessibilityService** (time limits): Play only allows this with a declaration form and a **prominent in-app disclosure** shown before the user turns it on (what it does, that it doesn't read content). Explain the core use: enforcing user-chosen app time limits. Be ready for review to ask for a short video of the feature. Not an "accessibility tool" (`isAccessibilityTool` stays false).
 - **Notification listener**: "who's waiting" — names and counts only.
+- **Widgets**: Bluetooth connect, read calendar, activity recognition — each asked for only when the user taps that widget.
 - **ACCESS_NOTIFICATION_POLICY**: Focus (Do Not Disturb) button.
 - Home/launcher apps are allowed; declare the app as a launcher in the listing.

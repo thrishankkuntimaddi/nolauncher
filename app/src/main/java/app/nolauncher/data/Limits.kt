@@ -6,7 +6,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import org.json.JSONObject
-import java.time.LocalDate
+import java.util.TimeZone
 
 /**
  * Daily time budgets per app (by package).
@@ -36,7 +36,10 @@ class Limits(context: Context) {
 
     init { rollover() }
 
-    private fun today() = LocalDate.now().toEpochDay()
+    private fun today(): Long {
+        val now = System.currentTimeMillis()
+        return (now + TimeZone.getDefault().getOffset(now)).floorDiv(86_400_000L)
+    }
 
     @Synchronized
     fun rollover() {
