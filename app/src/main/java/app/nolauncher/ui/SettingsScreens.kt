@@ -41,9 +41,10 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.zIndex
 import app.nolauncher.data.AppGroup
+import app.nolauncher.data.Widget
 
 @Composable
-private fun Header(title: String, subtitle: String? = null, step: String? = null) {
+internal fun Header(title: String, subtitle: String? = null, step: String? = null) {
     Column(Modifier.padding(start = 28.dp, end = 28.dp, top = 32.dp, bottom = 20.dp)) {
         if (step != null) {
             Txt(step, color = Palette.Faint, size = 13.sp)
@@ -76,7 +77,7 @@ fun SettingsScreen(items: List<SettingItem>) {
         items.forEach { SettingRow(it.title, it.detail, it.onClick) }
         Spacer(Modifier.height(28.dp))
         Txt(
-            "Swipe right / left on home — your two panels\nSwipe up — all apps (swipe sideways there for groups)\n" +
+            "Swipe right on home — widgets · left — your panel\nSwipe up — all apps (swipe sideways there for groups)\n" +
                 "Swipe down — who's waiting\nLong-press an app — options & time limit\n" +
                 "Long-press the dock — edit dock · long-press home — settings",
             color = Palette.Faint,
@@ -127,6 +128,37 @@ fun PermissionsScreen(
                 "App info", color = Palette.Muted, size = 16.sp, weight = FontWeight.SemiBold,
                 modifier = Modifier.quietClick(onClick = onAppInfo).padding(horizontal = 28.dp, vertical = 8.dp),
             )
+        }
+        PrimaryButton(
+            cta,
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 24.dp, vertical = 20.dp),
+            onDone,
+        )
+    }
+}
+
+/** Which widgets show in the panel you swipe right to. */
+@Composable
+fun WidgetsScreen(on: Set<Widget>, step: String?, cta: String, onToggle: (Widget) -> Unit, onDone: () -> Unit) {
+    Box(Modifier.fillMaxSize().systemBarsPadding()) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 120.dp)) {
+            Header("Widgets", "Swipe right on home to see them.", step)
+            Widget.entries.forEach { w ->
+                Row(
+                    Modifier.fillMaxWidth().quietClick { onToggle(w) }.padding(horizontal = 28.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Txt(w.title, size = 22.sp, weight = FontWeight.SemiBold)
+                        Txt(w.what, color = Palette.Muted, size = 14.sp)
+                    }
+                    Txt(
+                        if (w in on) "On" else "Off", size = 15.sp, weight = FontWeight.SemiBold,
+                        color = if (w in on) Palette.Ink else Palette.Faint,
+                        modifier = Modifier.padding(start = 12.dp),
+                    )
+                }
+            }
         }
         PrimaryButton(
             cta,

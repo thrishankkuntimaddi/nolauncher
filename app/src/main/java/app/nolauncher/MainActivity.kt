@@ -2,12 +2,14 @@ package app.nolauncher
 
 import android.app.SearchManager
 import android.app.role.RoleManager
+import android.content.ContentUris
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color as AColor
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.CalendarContract
 import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -58,12 +60,15 @@ import app.nolauncher.data.Limits
 import app.nolauncher.data.NotifApp
 import app.nolauncher.data.NotifListener
 import app.nolauncher.data.Prefs
+import app.nolauncher.data.Widget
 import app.nolauncher.service.LimitService
 import app.nolauncher.ui.AppChecklist
 import app.nolauncher.ui.AppMenu
 import app.nolauncher.ui.BlockScreen
 import app.nolauncher.ui.BottomBar
+import app.nolauncher.ui.CityScreen
 import app.nolauncher.ui.DrawerScreen
+import app.nolauncher.ui.GoalScreen
 import app.nolauncher.ui.GroupEditScreen
 import app.nolauncher.ui.GroupsScreen
 import app.nolauncher.ui.HiddenAppsScreen
@@ -80,6 +85,8 @@ import app.nolauncher.ui.RenameDialog
 import app.nolauncher.ui.SettingItem
 import app.nolauncher.ui.SettingsScreen
 import app.nolauncher.ui.SidePanels
+import app.nolauncher.ui.WidgetsPanel
+import app.nolauncher.ui.WidgetsScreen
 import app.nolauncher.ui.filterApps
 import kotlinx.coroutines.launch
 import kotlin.math.abs
@@ -88,10 +95,11 @@ import kotlin.math.sign
 private enum class Screen {
     Onboarding, Setup, Home, Drawer, Notifications, Blocked,
     Settings, Pick, Groups, GroupEdit, Limits, Permissions, Hidden,
+    City, Goal, Widgets,
 }
 
 /** The ordered app lists you can customise. */
-private enum class ListKind { Home, Dock, Left, Right }
+private enum class ListKind { Home, Dock, Right }
 
 private const val SETUP_STEPS = 6
 private const val LAYOUT_VERSION = 2
@@ -106,6 +114,8 @@ class MainActivity : ComponentActivity() {
     private var setupStep by mutableIntStateOf(0)
     private var pickKind by mutableStateOf(ListKind.Home)
     private var pickReturn by mutableStateOf(Screen.Settings)
+
+    private var widgetsReturn by mutableStateOf(Screen.Settings)
 
     private var query by mutableStateOf("")
     private var drawerCollapsed by mutableStateOf(false)
@@ -126,6 +136,19 @@ class MainActivity : ComponentActivity() {
     private val roleRequest =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { isDefault = checkDefault() }
 
+    private var asking: Widget? = null
+    private var couldExplain = false
+    private val permissionRequest =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            val permission = asking?.let { app.widgets.permissionFor(it) }
+            asking = null
+            // Refused for good earlier: Android won't show the question again, so open the switch itself.
+            if (!granted && permission != null && !couldExplain && !canExplain(permission)) {
+                toast("Turn it on under Permissions")
+                openOwnAppInfo()
+            }
+        }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(AColor.TRANSPARENT),
@@ -143,6 +166,12 @@ class MainActivity : ComponentActivity() {
         refreshPermissions()
         if (notifAccess) NotifListener.rebind(this)
         limits.rollover()
+        app.widgets.start()
+    }
+
+    override fun onPause() {
+        super.onPause()
+        app.widgets.stop()
     }
 
     private fun refreshPermissions() {
@@ -183,7 +212,6 @@ class MainActivity : ComponentActivity() {
         val rawApps by app.repo.apps.collectAsState()
         val pinned by prefs.pinned.collectAsState()
         val dockKeys by prefs.dock.flow.collectAsState()
-        val leftKeys by prefs.leftPanel.flow.collectAsState()
         val rightKeys by prefs.rightPanel.flow.collectAsState()
         val hidden by prefs.hidden.collectAsState()
         val names by prefs.renames.collectAsState()
@@ -192,6 +220,7 @@ class MainActivity : ComponentActivity() {
         val limitMap by limits.limits.collectAsState()
         val pendingMap by limits.pending.collectAsState()
         val usage by limits.usage.collectAsState()
+        val widgetsOn by app.widgets.enabled.collectAsState()
 
         val all = remember(rawApps, names) {
             rawApps.map { a -> names[a.key]?.let { a.copy(label = it) } ?: a }
@@ -202,7 +231,6 @@ class MainActivity : ComponentActivity() {
         fun resolve(keys: List<String>) = keys.mapNotNull { byKey[it] }.filter { it.key !in hidden }
         val homeApps = remember(byKey, pinned, hidden) { resolve(pinned) }
         val dockApps = remember(byKey, dockKeys, hidden) { resolve(dockKeys) }
-        val leftApps = remember(byKey, leftKeys, hidden) { resolve(leftKeys) }
         val rightApps = remember(byKey, rightKeys, hidden) { resolve(rightKeys) }
         val groupPages = remember(groups, byKey, hidden) {
             groups.map { g -> g to resolve(g.keys).sortedBy { it.label.lowercase() } }
@@ -220,8 +248,8 @@ class MainActivity : ComponentActivity() {
                 prefs.setGroups(GroupSeeder.groups(ctx, rawApps))
                 limits.seed(GroupSeeder.limits(ctx, rawApps))
                 if (prefs.dock.flow.value.isEmpty()) prefs.dock.set(GroupSeeder.dock(rawApps))
-                if (prefs.leftPanel.flow.value.isEmpty()) prefs.leftPanel.set(GroupSeeder.leftPanel(rawApps))
                 if (prefs.rightPanel.flow.value.isEmpty()) prefs.rightPanel.set(GroupSeeder.rightPanel(rawApps))
+                prefs.dedupe()
                 prefs.layoutVersion = LAYOUT_VERSION
             }
         }
@@ -295,6 +323,7 @@ class MainActivity : ComponentActivity() {
         BackHandler {
             screen = when (screen) {
                 Screen.Hidden, Screen.Groups, Screen.Limits, Screen.Permissions -> Screen.Settings
+                Screen.Widgets -> widgetsReturn
                 Screen.Pick -> pickReturn
                 Screen.GroupEdit -> Screen.Groups
                 Screen.Setup -> when {
@@ -307,28 +336,29 @@ class MainActivity : ComponentActivity() {
             }
         }
         BackHandler(enabled = screen == Screen.Home && homeDock) { homeDock = false }
-        BackHandler(enabled = panel.value != 0f) { panelClose() }
+        // Editors opened from a panel come back to it, so it can still be open behind them.
+        BackHandler(enabled = screen == Screen.Home && panel.value != 0f) { panelClose() }
 
         // ── Shared lists for the editors.
         fun listFor(kind: ListKind) = when (kind) {
             ListKind.Home -> pinned
             ListKind.Dock -> dockKeys
-            ListKind.Left -> leftKeys
             ListKind.Right -> rightKeys
         }
         fun toggle(kind: ListKind, a: AppEntry) {
+            val from = prefs.placeOf(a.key)
             val ok = when (kind) {
                 ListKind.Home -> prefs.setPinned(a.key, a.key !in pinned)
                 ListKind.Dock -> prefs.dock.toggle(a.key)
-                ListKind.Left -> prefs.leftPanel.toggle(a.key)
                 ListKind.Right -> prefs.rightPanel.toggle(a.key)
             }
+            val to = prefs.placeOf(a.key)
             if (!ok) toast("That's the maximum")
+            else if (from != null && to != null && from != to) toast("Moved from $from to $to")
         }
         fun reorder(kind: ListKind, keys: List<String>) = when (kind) {
             ListKind.Home -> prefs.setPinnedOrder(keys)
             ListKind.Dock -> prefs.dock.set(keys)
-            ListKind.Left -> prefs.leftPanel.set(keys)
             ListKind.Right -> prefs.rightPanel.set(keys)
         }
         fun maxFor(kind: ListKind) = when (kind) {
@@ -339,7 +369,6 @@ class MainActivity : ComponentActivity() {
         val listText = mapOf(
             ListKind.Home to ("Home" to "Up to 7 names on your home screen."),
             ListKind.Dock to ("Dock" to "Small icons beside search. Scroll the dock sideways to see them all."),
-            ListKind.Left to ("Swipe right" to "These slide in from the left when you swipe right on home."),
             ListKind.Right to ("Swipe left" to "These slide in from the right when you swipe left on home."),
         )
         @Composable
@@ -395,7 +424,10 @@ class MainActivity : ComponentActivity() {
                         when (setupStep) {
                             0 -> ListEditor(ListKind.Home, step, "Next", next)
                             1 -> ListEditor(ListKind.Dock, step, "Next", next)
-                            2 -> ListEditor(ListKind.Left, step, "Next", next)
+                            2 -> WidgetsScreen(
+                                on = widgetsOn, step = step, cta = "Next",
+                                onToggle = { app.widgets.setEnabled(it, it !in widgetsOn) }, onDone = next,
+                            )
                             3 -> ListEditor(ListKind.Right, step, "Next", next)
                             4 -> LimitsScreen(
                                 apps = visible.distinctBy { it.packageName }.filterNot { isProtected(it.packageName) },
@@ -468,8 +500,10 @@ class MainActivity : ComponentActivity() {
                         listOf(
                             SettingItem("Home apps", "${homeApps.size} of ${Prefs.MAX_PINNED}") { editList(ListKind.Home, Screen.Settings) },
                             SettingItem("Dock", "${dockApps.size} quick apps beside search") { editList(ListKind.Dock, Screen.Settings) },
-                            SettingItem("Swipe right panel", "${leftApps.size} apps") { editList(ListKind.Left, Screen.Settings) },
                             SettingItem("Swipe left panel", "${rightApps.size} apps") { editList(ListKind.Right, Screen.Settings) },
+                            SettingItem("Widgets", "Swipe right · ${widgetsOn.size} of ${Widget.entries.size} on") {
+                                widgetsReturn = Screen.Settings; screen = Screen.Widgets
+                            },
                             SettingItem("Groups", "${groups.size} groups in All apps") { screen = Screen.Groups },
                             SettingItem(
                                 "Time limits",
@@ -539,6 +573,16 @@ class MainActivity : ComponentActivity() {
                         onPick = { limitFor = it },
                     )
 
+                    Screen.City -> CityScreen(app.widgets) { screen = Screen.Home }
+
+                    Screen.Goal -> GoalScreen(app.widgets) { screen = Screen.Home }
+
+                    Screen.Widgets -> WidgetsScreen(
+                        on = widgetsOn, step = null, cta = "Done",
+                        onToggle = { app.widgets.setEnabled(it, it !in widgetsOn) },
+                        onDone = { screen = widgetsReturn },
+                    )
+
                     Screen.Hidden -> HiddenAppsScreen(
                         apps = all.filter { it.key in hidden },
                         onUnhide = { prefs.setHidden(it.key, false) },
@@ -588,7 +632,22 @@ class MainActivity : ComponentActivity() {
             if (screen == Screen.Home) {
                 SidePanels(
                     progress = panel.value,
-                    left = leftApps,
+                    left = {
+                        WidgetsPanel(
+                            widgets = app.widgets,
+                            onAllow = ::allowWidget,
+                            onCity = { screen = Screen.City },
+                            onGoal = { screen = Screen.Goal },
+                            onEvent = { e ->
+                                safeStart(
+                                    Intent(Intent.ACTION_VIEW, ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, e.id))
+                                        .putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, e.begin)
+                                        .putExtra(CalendarContract.EXTRA_EVENT_END_TIME, e.end)
+                                )
+                            },
+                            onEdit = { widgetsReturn = Screen.Home; screen = Screen.Widgets },
+                        )
+                    },
                     right = rightApps,
                     onDrag = panelDrag,
                     onDragEnd = panelSettle,
@@ -596,8 +655,12 @@ class MainActivity : ComponentActivity() {
                     onOpen = open,
                     onMenu = showMenu,
                     onEdit = { leftSide ->
-                        panelClose()
-                        editList(if (leftSide) ListKind.Left else ListKind.Right, Screen.Home)
+                        if (leftSide) {
+                            widgetsReturn = Screen.Home; screen = Screen.Widgets
+                        } else {
+                            panelClose()
+                            editList(ListKind.Right, Screen.Home)
+                        }
                     },
                     homeCount = homeApps.size,
                 )
@@ -612,7 +675,7 @@ class MainActivity : ComponentActivity() {
                     pinned = a.key in pinned,
                     homeFull = pinned.size >= Prefs.MAX_PINNED,
                     onDismiss = { menuFor = null },
-                    onTogglePin = { prefs.setPinned(a.key, a.key !in pinned); menuFor = null },
+                    onTogglePin = { toggle(ListKind.Home, a); menuFor = null },
                     onRename = { menuFor = null; renaming = a },
                     onHide = { prefs.setHidden(a.key, true); menuFor = null; toast("${a.label} hidden") },
                     onInfo = { menuFor = null; app.repo.openDetails(a) },
@@ -677,6 +740,16 @@ class MainActivity : ComponentActivity() {
             ?: packageManager.getLaunchIntentForPackage(n.packageName)?.let { safeStart(it, quiet = true) }
             ?: false
         if (!ok) toast("Can't open this app directly")
+    }
+
+    private fun canExplain(permission: String) =
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && shouldShowRequestPermissionRationale(permission)
+
+    private fun allowWidget(w: Widget) {
+        val permission = app.widgets.permissionFor(w) ?: return
+        asking = w
+        couldExplain = canExplain(permission)
+        permissionRequest.launch(permission)
     }
 
     private fun requestNotifAccess() {

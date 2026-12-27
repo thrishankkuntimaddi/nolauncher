@@ -5,6 +5,7 @@ import app.nolauncher.data.AppRepository
 import app.nolauncher.data.IconLoader
 import app.nolauncher.data.Limits
 import app.nolauncher.data.Prefs
+import app.nolauncher.data.Widgets
 
 class NoLauncherApp : Application() {
     lateinit var prefs: Prefs
@@ -16,11 +17,15 @@ class NoLauncherApp : Application() {
     lateinit var icons: IconLoader
         private set
 
+    lateinit var widgets: Widgets
+        private set
+
     override fun onCreate() {
         super.onCreate()
         prefs = Prefs(this)
         repo = AppRepository(this)
         limits = Limits(this)
         icons = IconLoader(this)
+        widgets = Widgets(this)
     }
 }

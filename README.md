@@ -8,8 +8,10 @@ It doesn't give you more ways to open things — it gives you fewer, and holds y
 ## What it does
 
 - **Home** — up to 7 essential apps as plain text. Black, no wallpaper.
-- **Side panels** — a short swipe right or left on home: your home names glide to the edge and turn into small monochrome icons, and a panel of important apps (names only, centred) fills the rest of the screen. Pure black, no tint. Width adapts to the screen.
+- **Widgets** — swipe right on home: time, weather for a city you choose, batteries (phone + connected Bluetooth devices), daily activities you tick off, steps and calories against a goal, days left until your dates, and today's calendar. Turn each on or off in Settings → Widgets.
+- **Side panel** — a short swipe left on home: your home names glide to the edge and turn into small monochrome icons, and a panel of important apps (names only, centred) fills the rest of the screen. Pure black, no tint. Width adapts to the screen.
 - **Search bar + dock** — "Search apps" with a round button beside it. Tap the button: search shrinks to a circle and a dock of small monochrome icons opens (Focus, Settings, quick apps — scroll sideways). Tap the circle or › to get the search bar back.
+- **No duplicates** — an app lives in one place: home, the side panel or the dock. Adding it to another moves it.
 - **All apps** — swipe up for an A–Z list that curves away like a drum. Swipe sideways to walk through groups (Messaging, Phone, AI, Social, Watch & Listen, Finance, Shopping & Food, Travel, Work, Tools, Utilities, Games, Other) — it loops.
 - **Time limits** — daily minutes per app (e.g. X 10 min, Reddit 5 min, YouTube 10 min). A quiet pill warns at 5 min and counts down the last minute; at zero the app closes and you're sent home.
   - Stricter limits apply now; looser ones (or removing one) only start **tomorrow**.
@@ -21,7 +23,8 @@ It doesn't give you more ways to open things — it gives you fewer, and holds y
 
 | Gesture | Action |
 |---|---|
-| Swipe right / left on home | Left / right panel of important apps |
+| Swipe right on home | Widgets |
+| Swipe left on home | Panel of important apps |
 | Swipe up | All apps (swipe sideways there for groups) |
 | Swipe down | Who's waiting (notification names) |
 | Long-press an app | Keep on home, time limit, rename, hide, info, uninstall |
@@ -39,7 +42,7 @@ It doesn't give you more ways to open things — it gives you fewer, and holds y
 
 > **Android 13+:** for apps installed from an APK, the Accessibility and Notification access switches may be greyed out ("Restricted setting"). Open *Settings → Apps → NoLauncher → ⋮ → Allow restricted settings*, then try again.
 
-**Privacy:** the time-limit service only looks at *which app* is in front (its package name). It never reads screen content. Nothing leaves your phone.
+**Privacy:** the time-limit service only looks at *which app* is in front (its package name). It never reads screen content. Nothing leaves your phone, except the city you pick for the optional weather widget (sent to [Open-Meteo](https://open-meteo.com)).
 
 ## Build
 
