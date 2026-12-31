@@ -2,6 +2,8 @@ package app.nolauncher
 
 import android.app.SearchManager
 import android.app.role.RoleManager
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.ContentUris
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -30,6 +32,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.imePadding
@@ -39,6 +42,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -47,8 +51,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.unit.dp
 import app.nolauncher.ui.panelWidth
 import androidx.compose.ui.platform.LocalFocusManager
@@ -61,6 +68,7 @@ import app.nolauncher.data.NotifApp
 import app.nolauncher.data.NotifListener
 import app.nolauncher.data.Prefs
 import app.nolauncher.data.Widget
+import app.nolauncher.data.sum
 import app.nolauncher.service.LimitService
 import app.nolauncher.ui.AppChecklist
 import app.nolauncher.ui.AppMenu
@@ -85,6 +93,7 @@ import app.nolauncher.ui.RenameDialog
 import app.nolauncher.ui.SettingItem
 import app.nolauncher.ui.SettingsScreen
 import app.nolauncher.ui.SidePanels
+import app.nolauncher.ui.TodoPanel
 import app.nolauncher.ui.WidgetsPanel
 import app.nolauncher.ui.WidgetsScreen
 import app.nolauncher.ui.filterApps
@@ -257,44 +266,42 @@ class MainActivity : ComponentActivity() {
         var menuFor by remember { mutableStateOf<AppEntry?>(null) }
         var renaming by remember { mutableStateOf<AppEntry?>(null) }
 
-        // ── Side panels: progress -1 (right panel) … 0 (closed) … +1 (left panel)
+        // ── Side panels: progress -3 (to-do alone) … -2 (to-do) … -1 (right panel) … 0 (closed) … +1 (widgets) … +2 (widgets alone)
         val scope = rememberCoroutineScope()
         val panel = remember { Animatable(0f) }
-        // Where the current drag started, so settling follows the direction you moved in.
-        val dragStart = remember { mutableStateOf<Float?>(null) }
+        // Where the panels rest, or are springing to. A swipe moves one stop from here, even mid-spring.
+        var panelStop by remember { mutableFloatStateOf(0f) }
+        val haptic = LocalHapticFeedback.current
+        val dragged = remember { mutableFloatStateOf(0f) }
+        val panelTo: (Float) -> Unit = { stop ->
+            panelStop = stop
+            scope.launch { panel.animateTo(stop, spring(1f, Spring.StiffnessMediumLow)) }
+        }
         val panelDrag: (Float) -> Unit = { f ->
-            if (dragStart.value == null) dragStart.value = panel.value
-            scope.launch {
-                val v = panel.value
-                val nv = v + f
-                panel.snapTo(
-                    when {
-                        v > 0f -> nv.coerceIn(0f, 1f)
-                        v < 0f -> nv.coerceIn(-1f, 0f)
-                        else -> nv.coerceIn(-1f, 1f)
-                    }
-                )
-            }
+            dragged.floatValue += f
+            val from = (panelStop - 1f).coerceAtLeast(-3f)
+            val to = (panelStop + 1f).coerceAtMost(2f)
+            scope.launch { panel.snapTo((panel.value + f).coerceIn(from, to)) }
         }
         val panelSettle: () -> Unit = {
-            val start = dragStart.value ?: 0f
-            dragStart.value = null
-            scope.launch {
-                val v = panel.value
-                val target = if (start == 0f) {
-                    if (abs(v) > 0.08f) sign(v) else 0f          // opening: a short flick is enough
-                } else {
-                    if (abs(v) < abs(start) - 0.08f) 0f else sign(start)   // closing: same
-                }
-                panel.animateTo(target, spring(1f, Spring.StiffnessMediumLow))
-            }
+            val d = dragged.floatValue
+            dragged.floatValue = 0f
+            // A short flick is enough, except to push the icons away: that takes a firmer one.
+            val needed = if ((panelStop == -2f && d < 0f) || (panelStop == 1f && d > 0f)) 0.25f else 0.08f
+            val stop = if (abs(d) > needed) (panelStop + sign(d)).coerceIn(-3f, 2f) else panelStop
+            if (stop != panelStop) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            panelTo(stop)
         }
-        val panelClose: () -> Unit = { scope.launch { panel.animateTo(0f, spring(1f, Spring.StiffnessMediumLow)) } }
-        LaunchedEffect(homeReset) { panel.snapTo(0f); homeDock = false }
+        val panelClose: () -> Unit = { panelTo(0f) }
+        LaunchedEffect(homeReset) { panelStop = 0f; panel.snapTo(0f); homeDock = false }
 
         // ── Search state is shared by the bar and the drawer.
         val keyboard = LocalSoftwareKeyboardController.current
         val focusManager = LocalFocusManager.current
+        LaunchedEffect(panelStop) {
+            // Swiped away from the to-do list: stop writing.
+            if (panelStop > -2f && screen == Screen.Home) { keyboard?.hide(); focusManager.clearFocus() }
+        }
         LaunchedEffect(screen) {
             if (screen != Screen.Home) homeDock = false
             if (screen != Screen.Drawer) {
@@ -337,7 +344,7 @@ class MainActivity : ComponentActivity() {
         }
         BackHandler(enabled = screen == Screen.Home && homeDock) { homeDock = false }
         // Editors opened from a panel come back to it, so it can still be open behind them.
-        BackHandler(enabled = screen == Screen.Home && panel.value != 0f) { panelClose() }
+        BackHandler(enabled = screen == Screen.Home && panel.value != 0f) { panelTo(panelStop - sign(panelStop)) }
 
         // ── Shared lists for the editors.
         fun listFor(kind: ListKind) = when (kind) {
@@ -369,7 +376,7 @@ class MainActivity : ComponentActivity() {
         val listText = mapOf(
             ListKind.Home to ("Home" to "Up to 7 names on your home screen."),
             ListKind.Dock to ("Dock" to "Small icons beside search. Scroll the dock sideways to see them all."),
-            ListKind.Right to ("Swipe left" to "These slide in from the right when you swipe left on home."),
+            ListKind.Right to ("Swipe left" to "These slide in from the right when you swipe left on home. Swipe left again for your to-do list."),
         )
         @Composable
         fun ListEditor(kind: ListKind, step: String?, cta: String, onDone: () -> Unit) {
@@ -390,7 +397,16 @@ class MainActivity : ComponentActivity() {
             },
         )
 
-        Box(Modifier.fillMaxSize().background(Palette.Bg)) {
+        // Sideways drags are read here, on something that never moves: measured on a moving panel, a quick
+        // second swipe would travel along with it and look like no movement at all.
+        val panelPx = with(LocalDensity.current) { panelWidth(LocalConfiguration.current.screenWidthDp.dp).toPx() }
+        val panelsMove = screen == Screen.Home && menuFor == null && limitFor == null && renaming == null
+        val swipePanels = if (!panelsMove) Modifier else Modifier.pointerInput(panelPx) {
+            detectHorizontalDragGestures(onDragEnd = panelSettle, onDragCancel = panelSettle) { change, dx ->
+                change.consume(); panelDrag(dx / panelPx)
+            }
+        }
+        Box(Modifier.fillMaxSize().background(Palette.Bg).then(swipePanels)) {
             AnimatedContent(
                 targetState = screen,
                 transitionSpec = {
@@ -446,8 +462,6 @@ class MainActivity : ComponentActivity() {
                         onAllApps = { drawerCollapsed = false; screen = Screen.Drawer },
                         onNotifications = { screen = Screen.Notifications },
                         onSettings = openSettings,
-                        onPanelDrag = panelDrag,
-                        onPanelDragEnd = panelSettle,
                         panelProgress = panel.value,
                         onPanelClose = { if (panel.value != 0f) panelClose() },
                     )
@@ -466,6 +480,11 @@ class MainActivity : ComponentActivity() {
                         },
                         onEditGroup = { g -> editingGroup = g.id; screen = Screen.GroupEdit },
                         onWebSearch = ::webSearch,
+                        onAddTask = { text ->
+                            if (app.todos.add(listOf(text.trim())) != null) { toast("Added to tasks"); screen = Screen.Home }
+                            else toast("Your list is full")
+                        },
+                        onCopy = ::copy,
                     )
 
                     Screen.Notifications -> NotificationsScreen(
@@ -605,6 +624,7 @@ class MainActivity : ComponentActivity() {
                     focusSignal = focusSignal,
                     onGo = {
                         filterApps(visible, query).firstOrNull()?.let(open)
+                            ?: sum(query)?.let(::copy)
                             ?: if (query.isNotBlank()) webSearch(query) else Unit
                     },
                     onSearchTap = {
@@ -649,9 +669,7 @@ class MainActivity : ComponentActivity() {
                         )
                     },
                     right = rightApps,
-                    onDrag = panelDrag,
-                    onDragEnd = panelSettle,
-                    onClose = panelClose,
+                    todo = { TodoPanel(app.todos) },
                     onOpen = open,
                     onMenu = showMenu,
                     onEdit = { leftSide ->
@@ -827,6 +845,12 @@ class MainActivity : ComponentActivity() {
     private fun safeStart(intent: Intent, quiet: Boolean = false): Boolean = runCatching {
         startActivity(intent)
     }.onFailure { if (!quiet) toast("Not available on this phone") }.isSuccess
+
+    private fun copy(text: String) {
+        (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("Result", text))
+        // Android 13 and newer show their own confirmation.
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) toast("Copied")
+    }
 
     private fun toast(msg: String) = Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
 

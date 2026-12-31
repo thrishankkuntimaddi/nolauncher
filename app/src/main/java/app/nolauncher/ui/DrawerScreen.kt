@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.nolauncher.data.AppEntry
 import app.nolauncher.data.AppGroup
+import app.nolauncher.data.sum
 
 private const val LOOP = 10_000
 
@@ -50,6 +51,8 @@ fun DrawerScreen(
     onScrolled: () -> Unit,
     onEditGroup: (AppGroup) -> Unit,
     onWebSearch: (String) -> Unit,
+    onAddTask: (String) -> Unit,
+    onCopy: (String) -> Unit,
 ) {
     val scrolled by rememberUpdatedState(onScrolled)
     Box(Modifier.fillMaxSize().systemBarsPadding().imePadding().padding(bottom = BAR_SPACE)) {
@@ -60,9 +63,16 @@ fun DrawerScreen(
             WheelPage(null, results, state, onOpen, onMenu, onClose, {}, scrolled)
             if (results.isEmpty()) {
                 Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Txt("Nothing called “$query”", color = Palette.Muted, size = 15.sp, align = TextAlign.Center)
-                    Spacer(Modifier.height(18.dp))
-                    AppLabel("Search the web", 22.sp) { onWebSearch(query) }
+                    val answer = remember(query) { sum(query) }
+                    if (answer != null) {
+                        AppLabel(answer, 44.sp) { onCopy(answer) }
+                        Txt("Tap to copy", color = Palette.Muted, size = 15.sp)
+                    } else {
+                        Txt("Nothing called “$query”", color = Palette.Muted, size = 15.sp, align = TextAlign.Center)
+                        Spacer(Modifier.height(18.dp))
+                        AppLabel("Add to tasks", 22.sp) { onAddTask(query) }
+                        AppLabel("Search the web", 22.sp) { onWebSearch(query) }
+                    }
                 }
             }
         } else {

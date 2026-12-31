@@ -1,6 +1,5 @@
 package app.nolauncher.ui
 
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -40,16 +39,12 @@ fun HomeScreen(
     onAllApps: () -> Unit,
     onNotifications: () -> Unit,
     onSettings: () -> Unit,
-    onPanelDrag: (dxFraction: Float) -> Unit,
-    onPanelDragEnd: () -> Unit,
     panelProgress: Float,
     onPanelClose: () -> Unit,
 ) {
     val up by rememberUpdatedState(onAllApps)
     val down by rememberUpdatedState(onNotifications)
     val settings by rememberUpdatedState(onSettings)
-    val drag by rememberUpdatedState(onPanelDrag)
-    val dragEnd by rememberUpdatedState(onPanelDragEnd)
     val closePanel by rememberUpdatedState(onPanelClose)
     val screenW = LocalConfiguration.current.screenWidthDp.dp
     val panelPx = with(LocalDensity.current) { panelWidth(screenW).toPx() }
@@ -68,25 +63,22 @@ fun HomeScreen(
                 ) { _, d -> dy += d }
             }
             .pointerInput(Unit) {
-                detectHorizontalDragGestures(
-                    onDragEnd = { dragEnd() },
-                    onDragCancel = { dragEnd() },
-                ) { change, dx -> change.consume(); drag(dx / panelPx) }
-            }
-            .pointerInput(Unit) {
                 detectTapGestures(onTap = { closePanel() }, onLongPress = { settings() })
             }
             .systemBarsPadding()
             .padding(bottom = BAR_SPACE),
     ) {
         // As a panel opens, the column glides into the strip beside it and each name becomes its icon.
-        val p = panelProgress
+        val p = panelProgress.coerceIn(-1f, 1f)
         val k = smooth(abs(p))
+        // One more swipe on the to-do list or the widgets slides the icons off the screen.
+        val pushed = with(LocalDensity.current) { iconColumns(screenW).toPx() } * (-panelProgress - 2f).coerceIn(0f, 1f)
+        val pushedRight = with(LocalDensity.current) { (screenW - panelWidth(screenW)).toPx() } * (panelProgress - 1f).coerceIn(0f, 1f)
         Column(
             Modifier
                 .align(Alignment.Center)
                 .fillMaxWidth()
-                .graphicsLayer { translationX = p * panelPx / 2f },
+                .graphicsLayer { translationX = p * panelPx / 2f - pushed + pushedRight },
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(0.dp),
         ) {
@@ -98,34 +90,40 @@ fun HomeScreen(
                 )
             }
             apps.forEach { app ->
-                Box(Modifier.height(HOME_ROW), contentAlignment = Alignment.Center) {
-                    if (k < 0.98f) {
-                        AppLabel(
-                            app.label, 30.sp,
-                            modifier = Modifier.graphicsLayer {
-                                alpha = (1f - k * 1.6f).coerceIn(0f, 1f)
-                                val sc = 1f - 0.35f * k
-                                scaleX = sc; scaleY = sc
-                            },
-                            onLongClick = { onMenu(app) },
-                        ) { onOpen(app) }
-                    }
-                    if (k > 0.02f) {
-                        AppIcon(
-                            app, 26.dp,
-                            modifier = Modifier
-                                .graphicsLayer {
-                                    val sc = 0.6f + 0.4f * k
-                                    scaleX = sc; scaleY = sc
-                                }
-                                .then(if (k > 0.6f) Modifier.quietClick(onLongClick = { onMenu(app) }) { onOpen(app) } else Modifier),
-                            alpha = ((k - 0.3f) / 0.7f).coerceIn(0f, 1f),
-                        )
-                    }
-                }
+                AppRow(app, k, onOpen, onMenu)
             }
         }
     }
 }
 
-private fun smooth(x: Float): Float { val c = x.coerceIn(0f, 1f); return c * c * (3f - 2f * c) }
+/** One app: its name at [k] = 0, its small icon at 1. */
+@Composable
+internal fun AppRow(app: AppEntry, k: Float, onOpen: (AppEntry) -> Unit, onMenu: (AppEntry) -> Unit) {
+    Box(Modifier.height(HOME_ROW), contentAlignment = Alignment.Center) {
+        if (k < 0.98f) {
+            AppLabel(
+                app.label, 30.sp,
+                modifier = Modifier.graphicsLayer {
+                    alpha = (1f - k * 1.6f).coerceIn(0f, 1f)
+                    val sc = 1f - 0.35f * k
+                    scaleX = sc; scaleY = sc
+                },
+                onLongClick = { onMenu(app) },
+            ) { onOpen(app) }
+        }
+        if (k > 0.02f) {
+            AppIcon(
+                app, 26.dp,
+                modifier = Modifier
+                    .graphicsLayer {
+                        val sc = 0.6f + 0.4f * k
+                        scaleX = sc; scaleY = sc
+                    }
+                    .then(if (k > 0.6f) Modifier.quietClick(onLongClick = { onMenu(app) }) { onOpen(app) } else Modifier),
+                alpha = ((k - 0.3f) / 0.7f).coerceIn(0f, 1f),
+            )
+        }
+    }
+}
+
+internal fun smooth(x: Float): Float { val c = x.coerceIn(0f, 1f); return c * c * (3f - 2f * c) }

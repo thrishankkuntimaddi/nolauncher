@@ -77,7 +77,7 @@ fun SettingsScreen(items: List<SettingItem>) {
         items.forEach { SettingRow(it.title, it.detail, it.onClick) }
         Spacer(Modifier.height(28.dp))
         Txt(
-            "Swipe right on home — widgets · left — your panel\nSwipe up — all apps (swipe sideways there for groups)\n" +
+            "Swipe right on home — widgets · left — your panel\nSwipe left twice — your to-do list\nSwipe up — all apps (swipe sideways there for groups)\n" +
                 "Swipe down — who's waiting\nLong-press an app — options & time limit\n" +
                 "Long-press the dock — edit dock · long-press home — settings",
             color = Palette.Faint,

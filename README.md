@@ -8,9 +8,11 @@ It doesn't give you more ways to open things — it gives you fewer, and holds y
 ## What it does
 
 - **Home** — up to 7 essential apps as plain text. Black, no wallpaper.
-- **Widgets** — swipe right on home: time, weather for a city you choose, batteries (phone + connected Bluetooth devices), daily activities you tick off, steps and calories against a goal, days left until your dates, and today's calendar. Turn each on or off in Settings → Widgets.
+- **Widgets** — swipe right on home: time, weather for a city you choose, batteries (phone + connected Bluetooth devices), daily activities you tick off, steps and calories against a goal, days left until your dates, and today's calendar. Swipe right again, firmly, and they fill the screen. Turn each on or off in Settings → Widgets.
 - **Side panel** — a short swipe left on home: your home names glide to the edge and turn into small monochrome icons, and a panel of important apps (names only, centred) fills the rest of the screen. Pure black, no tint. Width adapts to the screen.
+- **To do** — swipe left once more from the side panel: its apps become a second column of icons, and a plain checklist takes the rest. Swipe left again, firmly, and the icons slide away to leave only the list. Tap + (or Enter) for the next task, tick it off, clear what's done.
 - **Search bar + dock** — "Search apps" with a round button beside it. Tap the button: search shrinks to a circle and a dock of small monochrome icons opens (Focus, Settings, quick apps — scroll sideways). Tap the circle or › to get the search bar back.
+- **Search does more** — type a sum (`12*8`, `15% * 240`) for the answer, or anything that isn't an app to add it to your tasks or search the web.
 - **No duplicates** — an app lives in one place: home, the side panel or the dock. Adding it to another moves it.
 - **All apps** — swipe up for an A–Z list that curves away like a drum. Swipe sideways to walk through groups (Messaging, Phone, AI, Social, Watch & Listen, Finance, Shopping & Food, Travel, Work, Tools, Utilities, Games, Other) — it loops.
 - **Time limits** — daily minutes per app (e.g. X 10 min, Reddit 5 min, YouTube 10 min). A quiet pill warns at 5 min and counts down the last minute; at zero the app closes and you're sent home.
@@ -25,6 +27,7 @@ It doesn't give you more ways to open things — it gives you fewer, and holds y
 |---|---|
 | Swipe right on home | Widgets |
 | Swipe left on home | Panel of important apps |
+| Swipe left twice on home | To-do list (swipe right to go back) |
 | Swipe up | All apps (swipe sideways there for groups) |
 | Swipe down | Who's waiting (notification names) |
 | Long-press an app | Keep on home, time limit, rename, hide, info, uninstall |
