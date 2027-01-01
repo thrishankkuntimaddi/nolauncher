@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.lazy.LazyListScope
@@ -61,7 +60,7 @@ fun DrawerScreen(
     onAllowContacts: (() -> Unit)?,
 ) {
     val scrolled by rememberUpdatedState(onScrolled)
-    Box(Modifier.fillMaxSize().systemBarsPadding().imePadding().padding(bottom = BAR_SPACE)) {
+    Box(Modifier.fillMaxSize().systemBarsPadding().keyboardPadding().padding(bottom = BAR_SPACE)) {
         if (query.isNotBlank()) {
             val results = remember(apps, query) { filterApps(apps, query) }
             val state = rememberLazyListState()

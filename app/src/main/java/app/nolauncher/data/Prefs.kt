@@ -33,17 +33,46 @@ class Prefs(context: Context) {
         set(value) = sp.edit { putInt(K_LAYOUT_VERSION, value) }
 
     /** Small monochrome icons in the bottom pill. */
-    val dock = KeyList(K_DOCK, MAX_DOCK)
+    val dock = KeyList(K_DOCK, MAX_DOCK, canFill = true)
     /** Panel that slides in from the right (swipe left on home). */
     val rightPanel = KeyList(K_RIGHT, MAX_PANEL)
     /** Panel that slides in from the left (swipe right on home). */
-    val leftPanel = KeyList(K_LEFT, MAX_PANEL)
+    val leftPanel = KeyList(K_LEFT, MAX_PANEL, canFill = true)
 
-    inner class KeyList(private val prefKey: String, val max: Int) {
+    /** [canFill]: this list can fill itself with the apps you use most. */
+    inner class KeyList(private val prefKey: String, val max: Int, canFill: Boolean = false) {
         private val _flow = MutableStateFlow(
             sp.getString(prefKey, "").orEmpty().split('\n').filter { it.isNotBlank() }
         )
         val flow: StateFlow<List<String>> = _flow.asStateFlow()
+
+        private val _auto = MutableStateFlow(canFill && sp.getBoolean(prefKey + AUTO, true))
+        val auto: StateFlow<Boolean> = _auto.asStateFlow()
+
+        /** Turning it off brings back the apps you had chosen yourself. */
+        fun setAuto(on: Boolean) {
+            if (on == _auto.value) return
+            _auto.value = on
+            sp.edit { putBoolean(prefKey + AUTO, on); remove(K_FILLED) }
+            val chosen = sp.getString(prefKey + CHOSEN, null)
+            if (!on && chosen != null) {
+                sp.edit { remove(prefKey + CHOSEN) }
+                set(chosen.split('\n').filter { it.isNotBlank() })
+                dedupe()
+            }
+        }
+
+        /** Apps already here keep their spot; only the ones you've stopped using make way. */
+        internal fun fill(want: List<String>, size: Int) {
+            if (want.isEmpty()) return
+            val cur = _flow.value
+            if (!sp.contains(prefKey + CHOSEN)) sp.edit { putString(prefKey + CHOSEN, cur.joinToString("\n")) }
+            val new = want.filter { it !in cur }.iterator()
+            val next = cur.map { if (it in want || !new.hasNext()) it else new.next() }.toMutableList()
+            while (new.hasNext()) next += new.next()
+            while (next.size > size) next.removeAt(next.indexOfLast { it !in want })
+            set(next)
+        }
 
         fun set(keys: List<String>) {
             val next = keys.distinct().take(max)
@@ -54,8 +83,13 @@ class Prefs(context: Context) {
         /** Returns false if the list is full. */
         fun toggle(key: String): Boolean {
             val cur = _flow.value
+            if (key !in cur && cur.size >= max) return false
+            // Choosing by hand means it's yours from now on.
+            if (_auto.value) {
+                _auto.value = false
+                sp.edit { putBoolean(prefKey + AUTO, false); remove(prefKey + CHOSEN) }
+            }
             if (key in cur) { set(cur - key); return true }
-            if (cur.size >= max) return false
             unplace(key)
             set(cur + key)
             return true
@@ -92,6 +126,21 @@ class Prefs(context: Context) {
         if (left != leftPanel.flow.value) leftPanel.set(left)
         val rest = dock.flow.value.filter { it !in home && it !in panel && it !in left }
         if (rest != dock.flow.value) dock.set(rest)
+    }
+
+    /** When the lists last filled themselves, so it happens once a day. */
+    var filled: String?
+        get() = sp.getString(K_FILLED, null)
+        set(value) = sp.edit { putString(K_FILLED, value) }
+
+    /** [mostUsed] first to the swipe right panel, the next ones to the dock. Home and the swipe left panel stay as you set them. */
+    fun fill(mostUsed: List<String>) {
+        val free = mostUsed.filter { it !in _pinned.value && it !in rightPanel.flow.value }
+        if (leftPanel.auto.value) {
+            leftPanel.fill(free.filter { dock.auto.value || it !in dock.flow.value }.take(FILL_PANEL), FILL_PANEL)
+            dedupe()
+        }
+        if (dock.auto.value) dock.fill(free.filter { it !in leftPanel.flow.value }.take(FILL_DOCK), FILL_DOCK)
     }
 
     fun setGroups(groups: List<AppGroup>) {
@@ -165,7 +214,12 @@ class Prefs(context: Context) {
         private const val K_DOCK = "dock"
         private const val K_RIGHT = "panel_right"
         private const val K_LEFT = "panel_left"
+        private const val K_FILLED = "filled"
+        private const val AUTO = "_auto"
+        private const val CHOSEN = "_chosen"
         const val MAX_DOCK = 12
+        const val FILL_PANEL = 6
+        const val FILL_DOCK = 8
         const val MAX_PANEL = 10
     }
 }

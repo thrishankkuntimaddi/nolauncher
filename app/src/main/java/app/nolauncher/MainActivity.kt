@@ -39,7 +39,7 @@ import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.imePadding
+import app.nolauncher.ui.keyboardPadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -48,6 +48,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -65,6 +66,8 @@ import androidx.compose.ui.unit.dp
 import app.nolauncher.ui.panelWidth
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import app.nolauncher.data.AppEntry
 import app.nolauncher.data.Contacts
 import app.nolauncher.data.Person
@@ -76,7 +79,9 @@ import app.nolauncher.data.Limits
 import app.nolauncher.data.NotifApp
 import app.nolauncher.data.NotifListener
 import app.nolauncher.data.Prefs
+import app.nolauncher.data.Usage
 import app.nolauncher.data.Widget
+import app.nolauncher.data.today
 import app.nolauncher.data.sum
 import app.nolauncher.service.LimitService
 import app.nolauncher.ui.AppChecklist
@@ -93,6 +98,7 @@ import app.nolauncher.ui.HomeScreen
 import app.nolauncher.ui.LimitPicker
 import app.nolauncher.ui.LimitsScreen
 import app.nolauncher.ui.LocalIcons
+import app.nolauncher.ui.LocalKeyboardClosed
 import app.nolauncher.ui.NotificationsSheet
 import app.nolauncher.ui.HALF_SHEET
 import app.nolauncher.ui.OnboardingScreen
@@ -157,6 +163,10 @@ class MainActivity : ComponentActivity() {
     private var contactsOk by mutableStateOf(false)
     private var notifyOk by mutableStateOf(false)
     private var onTime by mutableStateOf(false)
+    /** The keyboard's height as Android reports it. */
+    private var keyboardPx by mutableIntStateOf(0)
+    private var usageOk by mutableStateOf(false)
+    private var day by mutableLongStateOf(today())
 
     private var blockedPkg by mutableStateOf<String?>(null)
     private var editingGroup by mutableStateOf<String?>(null)
@@ -188,7 +198,19 @@ class MainActivity : ComponentActivity() {
         screen = if (app.prefs.onboarded) Screen.Home else Screen.Onboarding
         handleBlocked(intent)
         handleTasks(intent)
-        setContent { CompositionLocalProvider(LocalIcons provides app.icons) { Root() } }
+        ViewCompat.setOnApplyWindowInsetsListener(window.decorView) { v, insets ->
+            keyboardPx = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
+            ViewCompat.onApplyWindowInsets(v, insets)
+        }
+        setContent {
+            // Leave while the keyboard is sliding and Compose can miss that it closed, keeping its space.
+            // So once Android has said it's closed, and it's had time to slide away, that space is dropped.
+            var closed by remember { mutableStateOf(true) }
+            LaunchedEffect(keyboardPx) { if (keyboardPx == 0) { delay(500); closed = true } else closed = false }
+            CompositionLocalProvider(LocalIcons provides app.icons, LocalKeyboardClosed provides closed) {
+                Root()
+            }
+        }
     }
 
     override fun onResume() {
@@ -197,6 +219,7 @@ class MainActivity : ComponentActivity() {
         if (notifAccess) NotifListener.rebind(this)
         limits.rollover()
         app.widgets.start()
+        ViewCompat.requestApplyInsets(window.decorView)
     }
 
     override fun onPause() {
@@ -213,6 +236,8 @@ class MainActivity : ComponentActivity() {
         contactsOk = Contacts.allowed(this)
         notifyOk = Reminders.canNotify(this)
         onTime = Reminders.onTime(this)
+        usageOk = Usage.allowed(this)
+        day = today()
     }
 
     override fun onStop() {
@@ -254,6 +279,8 @@ class MainActivity : ComponentActivity() {
         val dockKeys by prefs.dock.flow.collectAsState()
         val rightKeys by prefs.rightPanel.flow.collectAsState()
         val leftKeys by prefs.leftPanel.flow.collectAsState()
+        val dockAuto by prefs.dock.auto.collectAsState()
+        val leftAuto by prefs.leftPanel.auto.collectAsState()
         val hidden by prefs.hidden.collectAsState()
         val names by prefs.renames.collectAsState()
         val groups by prefs.groups.collectAsState()
@@ -295,6 +322,18 @@ class MainActivity : ComponentActivity() {
                 prefs.dedupe()
                 prefs.layoutVersion = LAYOUT_VERSION
             }
+        }
+
+        // Once a day, the swipe right panel and the dock take in the apps you use most.
+        LaunchedEffect(rawApps, usageOk, day, dockAuto, leftAuto) {
+            val stamp = "$day $usageOk"
+            if (rawApps.isEmpty() || !(dockAuto || leftAuto) || prefs.filled == stamp) return@LaunchedEffect
+            val installed = rawApps.associateBy { it.key }
+            prefs.fill(app.usage.mostUsed(rawApps).filter { k ->
+                // Something you're trying to use less shouldn't get a front seat.
+                k !in prefs.hidden.value && installed[k]?.let { it.packageName !in limits.limits.value } == true
+            })
+            prefs.filled = stamp
         }
 
         var menuFor by remember { mutableStateOf<AppEntry?>(null) }
@@ -434,6 +473,7 @@ class MainActivity : ComponentActivity() {
         }
         fun toggle(kind: ListKind, a: AppEntry) {
             val from = prefs.placeOf(a.key)
+            val wasAuto = (kind == ListKind.Dock && dockAuto) || (kind == ListKind.Left && leftAuto)
             val ok = when (kind) {
                 ListKind.Home -> prefs.setPinned(a.key, a.key !in pinned)
                 ListKind.Dock -> prefs.dock.toggle(a.key)
@@ -442,6 +482,7 @@ class MainActivity : ComponentActivity() {
             }
             val to = prefs.placeOf(a.key)
             if (!ok) toast("That's the maximum")
+            else if (wasAuto) toast("Most used apps is off. This list is yours now")
             else if (from != null && to != null && from != to) toast("Moved from $from to $to")
         }
         fun reorder(kind: ListKind, keys: List<String>) = when (kind) {
@@ -468,6 +509,9 @@ class MainActivity : ComponentActivity() {
                 title = title, subtitle = sub, apps = visible, selected = listFor(kind), max = maxFor(kind),
                 showIcons = kind != ListKind.Home, step = step, cta = cta,
                 onToggle = { toggle(kind, it) }, onReorder = { reorder(kind, it) }, onDone = onDone,
+                auto = when (kind) { ListKind.Dock -> dockAuto; ListKind.Left -> leftAuto; else -> null },
+                onAuto = { if (kind == ListKind.Dock) prefs.dock.setAuto(!dockAuto) else prefs.leftPanel.setAuto(!leftAuto) },
+                onAllowUsage = if (usageOk) null else ::requestUsage,
             )
         }
 
@@ -477,6 +521,7 @@ class MainActivity : ComponentActivity() {
             PermissionItem("Notification names", "Swipe down to see who's waiting — names only", notifAccess, ::requestNotifAccess),
             PermissionItem("Task reminders", "Notifications for tasks you give a time", notifyOk, ::requestReminders),
             PermissionItem("Reminders on time", "Without it Android may show them a few minutes late", onTime, ::requestOnTime),
+            PermissionItem("App usage", "Puts your most used apps in the swipe right panel and dock, and shows screen time", usageOk, ::requestUsage),
             PermissionItem("Contacts", "Find people to call from search", contactsOk) { askPermission(Manifest.permission.READ_CONTACTS) },
             PermissionItem("Focus", "The moon in the dock turns on Do Not Disturb", focusAccess) {
                 safeStart(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS))
@@ -599,13 +644,13 @@ class MainActivity : ComponentActivity() {
                     Screen.Settings -> SettingsScreen(
                         listOf(
                             SettingItem("Home apps", "${homeApps.size} of ${Prefs.MAX_PINNED}") { editList(ListKind.Home, Screen.Settings) },
-                            SettingItem("Dock", "${dockApps.size} quick apps beside search") { editList(ListKind.Dock, Screen.Settings) },
-                            SettingItem("Swipe right panel", "${leftApps.size} apps") { editList(ListKind.Left, Screen.Settings) },
+                            SettingItem("Dock", if (dockAuto) "Most used · ${dockApps.size} apps" else "${dockApps.size} quick apps beside search") { editList(ListKind.Dock, Screen.Settings) },
+                            SettingItem("Swipe right panel", if (leftAuto) "Most used · ${leftApps.size} apps" else "${leftApps.size} apps") { editList(ListKind.Left, Screen.Settings) },
                             SettingItem("Swipe left panel", "${rightApps.size} apps") { editList(ListKind.Right, Screen.Settings) },
                             SettingItem("Widgets", "Swipe right twice · ${widgetsOn.size} of ${Widget.entries.size} on") {
                                 widgetsReturn = Screen.Settings; screen = Screen.Widgets
                             },
-                            SettingItem("Report", "Tasks, daily activities, steps and app time") {
+                            SettingItem("Report", "Tasks, daily activities, steps and screen time") {
                                 reportReturn = Screen.Settings; screen = Screen.Report
                             },
                             SettingItem("Groups", "${groups.size} groups in All apps") { screen = Screen.Groups },
@@ -681,14 +726,20 @@ class MainActivity : ComponentActivity() {
                         val days by app.history.days.collectAsState()
                         val activities by app.widgets.activities.collectAsState()
                         val goal by app.widgets.goal.collectAsState()
+                        val screenTime by app.history.screen.collectAsState()
+                        val use by app.usage.today.collectAsState()
+                        LaunchedEffect(usageOk, rawApps) { app.usage.refresh(rawApps, Usage.WEEK) }
                         ReportScreen(
                             days = days,
                             activities = activities.map { it.name },
                             tasksLeft = app.todos.tasks.count { !it.done && it.text.isNotBlank() },
                             stepGoal = goal.steps,
-                            apps = limitMap.map { (pkg, limit) ->
-                                AppTime(all.firstOrNull { it.packageName == pkg }?.label ?: labelFor(pkg), ((usage[pkg] ?: 0L) / 60_000).toInt(), limit)
-                            }.filter { it.minutes > 0 }.sortedByDescending { it.minutes },
+                            screen = screenTime,
+                            apps = (limitMap.keys + use.orEmpty().keys).map { pkg ->
+                                val ms = maxOf(usage[pkg] ?: 0L, use?.get(pkg)?.ms ?: 0L)
+                                AppTime(all.firstOrNull { it.packageName == pkg }?.label ?: labelFor(pkg), (ms / 60_000).toInt(), limitMap[pkg])
+                            }.filter { it.minutes > 0 }.sortedByDescending { it.minutes }.take(8),
+                            onAllowUsage = if (usageOk) null else ::requestUsage,
                         )
                     }
 
@@ -745,7 +796,7 @@ class MainActivity : ComponentActivity() {
                     onSettings = openSettings,
                     modifier = Modifier
                         .navigationBarsPadding()
-                        .imePadding()
+                        .keyboardPadding()
                         .graphicsLayer {
                             if (screen == Screen.Home) {
                                 alpha = (1f - abs(panel.value).coerceIn(0f, 1f)) * (1f - sheet.value.coerceIn(0f, 1f))
@@ -762,6 +813,8 @@ class MainActivity : ComponentActivity() {
                     widgets = {
                         WidgetsPanel(
                             widgets = app.widgets,
+                            usage = app.usage,
+                            apps = all,
                             editing = panelStop == 3f,
                             onAllow = ::allowWidget,
                             onCity = { screen = Screen.City },
@@ -885,6 +938,7 @@ class MainActivity : ComponentActivity() {
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && shouldShowRequestPermissionRationale(permission)
 
     private fun allowWidget(w: Widget) {
+        if (w == Widget.Screen) { requestUsage(); return }
         askPermission(app.widgets.permissionFor(w) ?: return)
     }
 
@@ -892,6 +946,11 @@ class MainActivity : ComponentActivity() {
         asking = permission
         couldExplain = canExplain(permission)
         permissionRequest.launch(permission)
+    }
+
+    private fun requestUsage() {
+        val own = Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS, Uri.fromParts("package", packageName, null))
+        if (!safeStart(own, quiet = true)) safeStart(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
     }
 
     private fun requestReminders() {

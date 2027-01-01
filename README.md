@@ -8,9 +8,10 @@ It doesn't give you more ways to open things — it gives you fewer, and holds y
 ## What it does
 
 - **Home** — up to 7 essential apps as plain text. Black, no wallpaper.
-- **Widgets** — swipe right twice on home: time, weather for a city you choose, steps and calories against a goal, today's calendar, days left until your dates, and batteries (phone + connected Bluetooth devices). Swipe right again, firmly, and they fill the screen, where you can also add, rename, remove and rearrange. Turn each on or off in Settings → Widgets.
-- **Report** — how your last 7 or 30 days went: tasks, daily activities, steps, and today's time in limited apps. At the bottom of the widgets, or in Settings.
+- **Widgets** — swipe right twice on home: time, weather for a city you choose, steps and calories against a goal, today's calendar, days left until your dates, today's screen time, and batteries (phone + connected Bluetooth devices). Swipe right again, firmly, and they fill the screen, where you can also add, rename, remove and rearrange. Turn each on or off in Settings → Widgets.
+- **Report** — how your last 7 or 30 days went: tasks, daily activities, steps and screen time. At the bottom of the widgets, or in Settings.
 - **Side panels** — a short swipe left or right on home: your home names glide to the edge and turn into small monochrome icons, and a panel of important apps (names only, centred) fills the rest of the screen. Pure black, no tint. Width adapts to the screen.
+- **Most used apps** — the swipe right panel and the dock fill themselves once a day with the apps you open most. Apps keep their spot, and apps with a time limit stay out. Pick apps yourself and that list is yours; switch it back on any time by editing the list. Works best with App usage allowed; without it, only opens from NoLauncher count.
 - **To do** — swipe left once more: the panel's apps become a second column of icons and your daily activities and tasks take the rest: activities on top, tasks below, and only the tasks scroll. At midnight activities go back to not done, ready for the new day. Tap one to mark it done or undo. Swipe left again, firmly, for the list alone, where you write, edit, remove, rearrange and set reminders.
 - **Search bar + dock** — "Search apps" with a round button beside it. Tap the button: search shrinks to a circle and a dock of small monochrome icons opens (Focus, Settings, quick apps — scroll sideways). Tap the circle or › to get the search bar back.
 - **Search does more** — call someone from your contacts, type a sum (`12*8`, `15% * 240`) for the answer, or add what you typed to your tasks.
@@ -46,7 +47,7 @@ It doesn't give you more ways to open things — it gives you fewer, and holds y
 
 > **Android 13+:** for apps installed from an APK, the Accessibility and Notification access switches may be greyed out ("Restricted setting"). Open *Settings → Apps → NoLauncher → ⋮ → Allow restricted settings*, then try again.
 
-**Privacy:** the time-limit service only looks at *which app* is in front (its package name), and locks the phone when you double-tap home. It never reads screen content. Nothing leaves your phone, except the city you pick for the optional weather widget (sent to [Open-Meteo](https://open-meteo.com)).
+**Privacy:** the time-limit service only looks at *which app* is in front (its package name), and locks the phone when you double-tap home. It never reads screen content. App usage (optional) is read on the phone to find your most used apps and screen time. Nothing leaves your phone, except the city you pick for the optional weather widget (sent to [Open-Meteo](https://open-meteo.com)).
 
 ## Build
 

@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
@@ -55,10 +54,12 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.nolauncher.data.AppEntry
 import app.nolauncher.data.CalEvent
 import app.nolauncher.data.City
 import app.nolauncher.data.Countdown
 import app.nolauncher.data.StepGoal
+import app.nolauncher.data.Usage
 import app.nolauncher.data.WeatherSource
 import app.nolauncher.data.Widget
 import app.nolauncher.data.Widgets
@@ -72,6 +73,8 @@ import java.util.TimeZone
 import kotlinx.coroutines.delay
 
 internal val LINE = Color(0xFF2A2A2D)
+
+internal fun duration(minutes: Int) = if (minutes < 60) "$minutes min" else "${minutes / 60} h ${minutes % 60} min"
 
 private fun dateText(at: Long, skeleton: String): String {
     val locale = Locale.getDefault()
@@ -88,6 +91,8 @@ private fun eventTime(e: CalEvent, now: Long, time: (Long) -> String) = when {
 @Composable
 fun WidgetsPanel(
     widgets: Widgets,
+    usage: Usage,
+    apps: List<AppEntry>,
     editing: Boolean,
     onAllow: (Widget) -> Unit,
     onCity: () -> Unit,
@@ -103,7 +108,7 @@ fun WidgetsPanel(
     val time = DateFormat.getTimeFormat(context)
 
     Column(
-        Modifier.fillMaxSize().systemBarsPadding().imePadding().verticalScroll(rememberScrollState())
+        Modifier.fillMaxSize().systemBarsPadding().keyboardPadding().verticalScroll(rememberScrollState())
             .padding(start = 16.dp, end = 4.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -135,6 +140,21 @@ fun WidgetsPanel(
                             Txt(eventTime(e, now) { time.format(Date(it)) }, color = Palette.Muted, size = 13.sp)
                         }
                     }
+                }
+            }
+        }
+        if (Widget.Screen in on) Card("Screen time") {
+            if (Widget.Screen !in granted) Action("Show my screen time") { onAllow(Widget.Screen) }
+            else {
+                // Only read while this is open, once a minute.
+                LaunchedEffect(now, apps) { usage.refresh(apps) }
+                val use by usage.today.collectAsState()
+                val u = use
+                if (u == null) Note("Loading…") else {
+                    Txt(duration((u.values.sumOf { it.ms } / 60_000).toInt()), size = 28.sp, weight = FontWeight.SemiBold, maxLines = 1)
+                    val top = u.maxByOrNull { it.value.ms }?.takeIf { it.value.ms >= 60_000 }
+                    val name = top?.let { t -> apps.firstOrNull { it.packageName == t.key }?.label }
+                    if (top != null && name != null) Txt("Mostly $name, ${duration((top.value.ms / 60_000).toInt())}", color = Palette.Muted, size = 14.sp, maxLines = 1)
                 }
             }
         }
@@ -325,7 +345,7 @@ fun GoalScreen(widgets: Widgets, onDone: () -> Unit) {
     val save = {
         if (newSteps != null && newWeight != null) { widgets.setGoal(StepGoal(newSteps, newWeight)); onDone() }
     }
-    Column(Modifier.fillMaxSize().systemBarsPadding().imePadding().verticalScroll(rememberScrollState())) {
+    Column(Modifier.fillMaxSize().systemBarsPadding().keyboardPadding().verticalScroll(rememberScrollState())) {
         Header("Daily goal", "Calories are an estimate from your steps and weight. Both stay on this phone.")
         Column(Modifier.padding(horizontal = 28.dp)) {
             Txt("Steps a day", color = Palette.Muted, size = 14.sp)
@@ -359,7 +379,7 @@ fun CityScreen(widgets: Widgets, onDone: () -> Unit) {
             result = widgets.weather.search(query)
         }
     }
-    Column(Modifier.fillMaxSize().systemBarsPadding().imePadding().verticalScroll(rememberScrollState())) {
+    Column(Modifier.fillMaxSize().systemBarsPadding().keyboardPadding().verticalScroll(rememberScrollState())) {
         Header("Your city", "Only this city is sent to the weather service, Open-Meteo.")
         Column(Modifier.padding(horizontal = 28.dp)) {
             Field(query, { query = it }, "Type a city", ImeAction.Search, Modifier.focusRequester(focus)) {}
@@ -422,7 +442,7 @@ private fun AddLine(value: String, onValue: (String) -> Unit, hint: String, onAd
 }
 
 @Composable
-private fun Action(text: String, onClick: () -> Unit) {
+internal fun Action(text: String, onClick: () -> Unit) {
     Txt(text, size = 18.sp, weight = FontWeight.SemiBold, modifier = Modifier.quietClick(onClick = onClick).padding(vertical = 6.dp))
 }
 

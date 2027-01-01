@@ -34,6 +34,7 @@ enum class Widget(val title: String, val what: String) {
     Weather("Weather", "For a city you choose. Uses the internet, never your location"),
     Battery("Batteries", "This phone and connected Bluetooth devices"),
     Steps("Steps & calories", "Counted by your phone's step sensor, against your daily goal"),
+    Screen("Screen time", "How long you've been on your phone today"),
     Days("Days left", "Countdown to the dates that matter to you"),
     Calendar("Calendar", "What's left on your calendar today"),
 }
@@ -172,7 +173,7 @@ class Widgets(private val context: Context, private val history: History) {
         else -> null
     }
 
-    private fun has(w: Widget): Boolean = permissionFor(w)?.let {
+    private fun has(w: Widget): Boolean = if (w == Widget.Screen) Usage.allowed(context) else permissionFor(w)?.let {
         ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED
     } ?: true
 
