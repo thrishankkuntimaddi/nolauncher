@@ -2,6 +2,7 @@ package app.nolauncher
 
 import android.app.Application
 import app.nolauncher.data.AppRepository
+import app.nolauncher.data.History
 import app.nolauncher.data.IconLoader
 import app.nolauncher.data.Limits
 import app.nolauncher.data.Prefs
@@ -22,6 +23,8 @@ class NoLauncherApp : Application() {
         private set
     lateinit var todos: Todos
         private set
+    lateinit var history: History
+        private set
 
     override fun onCreate() {
         super.onCreate()
@@ -29,7 +32,9 @@ class NoLauncherApp : Application() {
         repo = AppRepository(this)
         limits = Limits(this)
         icons = IconLoader(this)
-        widgets = Widgets(this)
-        todos = Todos(this)
+        history = History(this)
+        widgets = Widgets(this, history)
+        todos = Todos(this, history)
+        todos.syncReminders()
     }
 }

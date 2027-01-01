@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -45,9 +44,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -65,6 +62,7 @@ import app.nolauncher.data.StepGoal
 import app.nolauncher.data.WeatherSource
 import app.nolauncher.data.Widget
 import app.nolauncher.data.Widgets
+import app.nolauncher.data.today
 import java.text.NumberFormat
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -73,8 +71,7 @@ import java.util.Locale
 import java.util.TimeZone
 import kotlinx.coroutines.delay
 
-private val CARD = Color(0xFF111113)
-private val LINE = Color(0xFF2A2A2D)
+internal val LINE = Color(0xFF2A2A2D)
 
 private fun dateText(at: Long, skeleton: String): String {
     val locale = Locale.getDefault()
@@ -87,15 +84,17 @@ private fun eventTime(e: CalEvent, now: Long, time: (Long) -> String) = when {
     else -> time(e.begin)
 }
 
-/** The panel you reach by swiping right on home: the time, then one card per widget that's switched on. */
+/** What you reach by swiping right twice on home: the time, then one section per widget that's switched on. */
 @Composable
 fun WidgetsPanel(
     widgets: Widgets,
+    editing: Boolean,
     onAllow: (Widget) -> Unit,
     onCity: () -> Unit,
     onGoal: () -> Unit,
     onEvent: (CalEvent) -> Unit,
     onEdit: () -> Unit,
+    onReport: () -> Unit,
 ) {
     val context = LocalContext.current
     val on by widgets.enabled.collectAsState()
@@ -120,10 +119,6 @@ fun WidgetsPanel(
                 else -> StepsToday(steps, widgets, onGoal)
             }
         }
-        if (Widget.Activities in on) {
-            val list by widgets.activities.collectAsState()
-            Card("Daily activities", if (list.isEmpty()) null else "${list.count { it.done }} of ${list.size}") { Activities(widgets) }
-        }
         if (Widget.Calendar in on) Card("Today") {
             val events by widgets.events.collectAsState()
             when {
@@ -143,7 +138,7 @@ fun WidgetsPanel(
                 }
             }
         }
-        if (Widget.Days in on) Card("Days left") { DaysLeft(widgets, now) }
+        if (Widget.Days in on) Card("Days left") { DaysLeft(widgets, now, editing) }
         if (Widget.Battery in on) Card("Batteries") {
             val phone by widgets.phone.collectAsState()
             val devices by widgets.devices.collectAsState()
@@ -157,10 +152,14 @@ fun WidgetsPanel(
             }
             if (Widget.Battery !in granted) Action("Show connected devices") { onAllow(Widget.Battery) }
         }
-        Txt(
-            "Choose widgets", color = Palette.Muted, size = 15.sp, align = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth().quietClick(onClick = onEdit).padding(vertical = 14.dp),
-        )
+        Row {
+            listOf("Report" to onReport, "Choose widgets" to onEdit).forEach { (text, go) ->
+                Txt(
+                    text, color = Palette.Muted, size = 15.sp, align = TextAlign.Center, maxLines = 1,
+                    modifier = Modifier.weight(1f).quietClick(onClick = go).padding(vertical = 14.dp),
+                )
+            }
+        }
         Spacer(Modifier.height(12.dp))
     }
 }
@@ -173,7 +172,7 @@ private fun Clock(now: Long) {
         Row {
             Txt(
                 SimpleDateFormat(if (h24) "HH:mm" else "h:mm", locale).format(Date(now)),
-                size = 68.sp, weight = FontWeight.Light, maxLines = 1, modifier = Modifier.alignByBaseline(),
+                size = 60.sp, weight = FontWeight.Light, maxLines = 1, modifier = Modifier.alignByBaseline(),
             )
             if (!h24) Txt(
                 SimpleDateFormat("a", locale).format(Date(now)),
@@ -208,7 +207,7 @@ private fun WeatherToday(widgets: Widgets, now: Long, time: (Long) -> String, on
             }
         }
         Txt("Humidity ${w.humidity}%  ·  Wind ${w.wind} ${w.windUnit}", color = Palette.Muted, size = 13.sp)
-        Rule()
+        Spacer(Modifier.height(16.dp))
         Row(Modifier.fillMaxWidth()) {
             w.days.forEachIndexed { i, d ->
                 Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -229,33 +228,6 @@ private fun WeatherToday(widgets: Widgets, now: Long, time: (Long) -> String, on
 }
 
 @Composable
-private fun Activities(widgets: Widgets) {
-    val haptic = LocalHapticFeedback.current
-    val list by widgets.activities.collectAsState()
-    var text by remember { mutableStateOf("") }
-    list.forEach { a ->
-        Row(
-            Modifier.fillMaxWidth()
-                .quietClick(onLongClick = { widgets.removeActivity(a.name) }) {
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); widgets.toggleActivity(a.name)
-                }
-                .padding(vertical = 9.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            CheckMark(a.done)
-            Txt(
-                a.name, size = 18.sp, maxLines = 1,
-                color = if (a.done) Palette.Faint else Palette.Ink, modifier = Modifier.weight(1f).padding(start = 12.dp),
-            )
-        }
-    }
-    if (list.size < Widgets.MAX_ACTIVITIES) {
-        AddLine(text, { text = it }, "Add an activity") { if (widgets.addActivity(text)) text = "" }
-    }
-    if (list.isNotEmpty()) Txt("Hold one to remove it.", color = Palette.Faint, size = 12.sp)
-}
-
-@Composable
 private fun StepsToday(steps: Int?, widgets: Widgets, onGoal: () -> Unit) {
     val goal by widgets.goal.collectAsState()
     if (steps == null) {
@@ -265,9 +237,9 @@ private fun StepsToday(steps: Int?, widgets: Widgets, onGoal: () -> Unit) {
     val n = NumberFormat.getIntegerInstance()
     val part = (steps.toFloat() / goal.steps).coerceIn(0f, 1f)
     Row(Modifier.fillMaxWidth().quietClick(onClick = onGoal).padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Ring(part, 84.dp, 7.dp) { Txt("${(part * 100).toInt()}%", size = 18.sp, weight = FontWeight.SemiBold) }
-        Column(Modifier.padding(start = 18.dp)) {
-            Txt(n.format(steps), size = 32.sp, weight = FontWeight.SemiBold, maxLines = 1)
+        Ring(part, 68.dp, 6.dp) { Txt("${(part * 100).toInt()}%", size = 15.sp, weight = FontWeight.SemiBold) }
+        Column(Modifier.padding(start = 14.dp)) {
+            Txt(n.format(steps), size = 28.sp, weight = FontWeight.SemiBold, maxLines = 1)
             Txt(if (steps >= goal.steps) "Goal reached" else "of ${n.format(goal.steps)}", color = Palette.Muted, size = 14.sp, maxLines = 1)
             Txt("About ${n.format(goal.calories(steps))} kcal", color = Palette.Muted, size = 14.sp, maxLines = 1)
         }
@@ -275,11 +247,11 @@ private fun StepsToday(steps: Int?, widgets: Widgets, onGoal: () -> Unit) {
 }
 
 @Composable
-private fun DaysLeft(widgets: Widgets, now: Long) {
+private fun DaysLeft(widgets: Widgets, now: Long, editing: Boolean) {
     val context = LocalContext.current
     val list by widgets.countdowns.collectAsState()
     var text by remember { mutableStateOf("") }
-    val today = widgets.today()
+    val today = today()
     val year = Calendar.getInstance().apply { timeInMillis = now }
     @Composable
     fun Line(name: String, days: Long, modifier: Modifier = Modifier) {
@@ -296,13 +268,19 @@ private fun DaysLeft(widgets: Widgets, now: Long) {
             }
         }
     }
-    list.forEach { c -> Line(c.name, c.day - today, Modifier.quietClick(onLongClick = { widgets.removeCountdown(c) }) {}) }
+    list.forEach { c ->
+        if (!editing) Line(c.name, c.day - today)
+        else Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f)) { Line(c.name, c.day - today) }
+            RemoveButton(c.name) { widgets.removeCountdown(c) }
+        }
+    }
     Line(
         "End of ${year.get(Calendar.YEAR)}",
         (year.getActualMaximum(Calendar.DAY_OF_YEAR) - year.get(Calendar.DAY_OF_YEAR)).toLong(),
     )
     // Name first, then the calendar opens to pick its date.
-    AddLine(text, { text = it }, "Add a date") {
+    if (editing) AddLine(text, { text = it }, "Add a date") {
         val name = text.trim()
         if (name.isNotEmpty()) {
             DatePickerDialog(
@@ -316,13 +294,12 @@ private fun DaysLeft(widgets: Widgets, now: Long) {
             ).apply { datePicker.minDate = now }.show()
         }
     }
-    if (list.isNotEmpty()) Txt("Hold one to remove it.", color = Palette.Faint, size = 12.sp)
 }
 
 @Composable
 private fun Battery(name: String, percent: Int?, charging: Boolean, modifier: Modifier) {
     Column(modifier.padding(horizontal = 2.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Ring((percent ?: 0) / 100f, 60.dp, 5.dp) {
+        Ring((percent ?: 0) / 100f, 52.dp, 5.dp) {
             Txt(percent?.let { "$it" } ?: "–", size = 17.sp, weight = FontWeight.SemiBold, color = if (percent == null) Palette.Muted else Palette.Ink)
         }
         Spacer(Modifier.height(6.dp))
@@ -400,10 +377,10 @@ fun CityScreen(widgets: Widgets, onDone: () -> Unit) {
     }
 }
 
-/** A quiet dark tile, with its title and a small detail or link opposite. */
+/** One section, straight on the black: its title, and a small detail or link opposite. */
 @Composable
-private fun Card(title: String? = null, detail: String? = null, content: @Composable ColumnScope.() -> Unit) {
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(CARD).padding(16.dp)) {
+internal fun Card(title: String? = null, detail: String? = null, content: @Composable ColumnScope.() -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 10.dp)) {
         if (title != null) Title(title, detail)
         content()
     }
@@ -418,10 +395,7 @@ private fun Title(text: String, detail: String? = null, onDetail: (() -> Unit)? 
 }
 
 @Composable
-private fun Note(text: String) = Txt(text, color = Palette.Muted, size = 15.sp)
-
-@Composable
-private fun Rule() = Box(Modifier.fillMaxWidth().padding(vertical = 12.dp).height(1.dp).background(LINE))
+internal fun Note(text: String) = Txt(text, color = Palette.Muted, size = 15.sp)
 
 /** Progress as a ring that starts at the top, with something in the middle. */
 @Composable

@@ -1,7 +1,6 @@
 package app.nolauncher.ui
 
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,7 +10,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -24,26 +25,26 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.nolauncher.data.AppEntry
 import kotlin.math.abs
+import kotlin.math.sign
 
 /**
  * Just your essentials, centred.
  *  swipe up → all apps · swipe down → who's waiting
  *  swipe right/left → side panels (they follow your finger)
- *  long-press empty space → settings
+ *  double-tap empty space → lock · long-press → settings
  */
 @Composable
 fun HomeScreen(
     apps: List<AppEntry>,
     onOpen: (AppEntry) -> Unit,
     onMenu: (AppEntry) -> Unit,
-    onAllApps: () -> Unit,
-    onNotifications: () -> Unit,
     onSettings: () -> Unit,
-    panelProgress: Float,
+    panelNow: () -> Float,
     onPanelClose: () -> Unit,
+    onLock: () -> Unit,
+    fall: () -> Float,
 ) {
-    val up by rememberUpdatedState(onAllApps)
-    val down by rememberUpdatedState(onNotifications)
+    val lock by rememberUpdatedState(onLock)
     val settings by rememberUpdatedState(onSettings)
     val closePanel by rememberUpdatedState(onPanelClose)
     val screenW = LocalConfiguration.current.screenWidthDp.dp
@@ -53,32 +54,26 @@ fun HomeScreen(
         Modifier
             .fillMaxSize()
             .pointerInput(Unit) {
-                var dy = 0f
-                detectVerticalDragGestures(
-                    onDragStart = { dy = 0f },
-                    onDragEnd = {
-                        val t = 72.dp.toPx()
-                        if (dy < -t) up() else if (dy > t) down()
-                    },
-                ) { _, d -> dy += d }
-            }
-            .pointerInput(Unit) {
-                detectTapGestures(onTap = { closePanel() }, onLongPress = { settings() })
+                detectTapGestures(onDoubleTap = { lock() }, onTap = { closePanel() }, onLongPress = { settings() })
             }
             .systemBarsPadding()
             .padding(bottom = BAR_SPACE),
     ) {
         // As a panel opens, the column glides into the strip beside it and each name becomes its icon.
-        val p = panelProgress.coerceIn(-1f, 1f)
-        val k = smooth(abs(p))
-        // One more swipe on the to-do list or the widgets slides the icons off the screen.
-        val pushed = with(LocalDensity.current) { iconColumns(screenW).toPx() } * (-panelProgress - 2f).coerceIn(0f, 1f)
-        val pushedRight = with(LocalDensity.current) { (screenW - panelWidth(screenW)).toPx() } * (panelProgress - 1f).coerceIn(0f, 1f)
+        // Everything that moves is read while drawing, so a swipe never rebuilds this screen.
+        val k = remember(panelNow) { { smooth(abs(panelNow())) } }
+        val icons = with(LocalDensity.current) { iconColumns(screenW).toPx() }
         Column(
             Modifier
                 .align(Alignment.Center)
                 .fillMaxWidth()
-                .graphicsLayer { translationX = p * panelPx / 2f - pushed + pushedRight },
+                .graphicsLayer {
+                    val now = panelNow()
+                    // The last stop on either side slides the icons off the screen.
+                    translationX = now.coerceIn(-1f, 1f) * panelPx / 2f + icons * sign(now) * (abs(now) - 2f).coerceIn(0f, 1f)
+                    // Makes room for the notifications coming down.
+                    translationY = fall()
+                },
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(0.dp),
         ) {
@@ -86,7 +81,7 @@ fun HomeScreen(
                 Txt(
                     "Swipe up for your apps.\nLong-press one to keep it here.",
                     color = Palette.Muted, size = 15.sp, align = TextAlign.Center,
-                    modifier = Modifier.graphicsLayer { alpha = 1f - k },
+                    modifier = Modifier.graphicsLayer { alpha = 1f - k() },
                 )
             }
             apps.forEach { app ->
@@ -98,29 +93,32 @@ fun HomeScreen(
 
 /** One app: its name at [k] = 0, its small icon at 1. */
 @Composable
-internal fun AppRow(app: AppEntry, k: Float, onOpen: (AppEntry) -> Unit, onMenu: (AppEntry) -> Unit) {
+internal fun AppRow(app: AppEntry, k: () -> Float, onOpen: (AppEntry) -> Unit, onMenu: (AppEntry) -> Unit) {
+    val named by remember(k) { derivedStateOf { k() < 0.98f } }
+    val icon by remember(k) { derivedStateOf { k() > 0.02f } }
+    val tappable by remember(k) { derivedStateOf { k() > 0.6f } }
     Box(Modifier.height(HOME_ROW), contentAlignment = Alignment.Center) {
-        if (k < 0.98f) {
+        if (named) {
             AppLabel(
                 app.label, 30.sp,
                 modifier = Modifier.graphicsLayer {
-                    alpha = (1f - k * 1.6f).coerceIn(0f, 1f)
-                    val sc = 1f - 0.35f * k
+                    alpha = (1f - k() * 1.6f).coerceIn(0f, 1f)
+                    val sc = 1f - 0.35f * k()
                     scaleX = sc; scaleY = sc
                 },
                 onLongClick = { onMenu(app) },
             ) { onOpen(app) }
         }
-        if (k > 0.02f) {
+        if (icon) {
             AppIcon(
                 app, 26.dp,
                 modifier = Modifier
                     .graphicsLayer {
-                        val sc = 0.6f + 0.4f * k
+                        val sc = 0.6f + 0.4f * k()
                         scaleX = sc; scaleY = sc
+                        alpha = ((k() - 0.3f) / 0.7f).coerceIn(0f, 1f)
                     }
-                    .then(if (k > 0.6f) Modifier.quietClick(onLongClick = { onMenu(app) }) { onOpen(app) } else Modifier),
-                alpha = ((k - 0.3f) / 0.7f).coerceIn(0f, 1f),
+                    .then(if (tappable) Modifier.quietClick(onLongClick = { onMenu(app) }) { onOpen(app) } else Modifier),
             )
         }
     }

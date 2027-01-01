@@ -9,7 +9,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -32,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.nolauncher.data.AppEntry
 import app.nolauncher.data.AppGroup
+import app.nolauncher.data.Person
 import app.nolauncher.data.sum
 
 private const val LOOP = 10_000
@@ -53,6 +56,9 @@ fun DrawerScreen(
     onWebSearch: (String) -> Unit,
     onAddTask: (String) -> Unit,
     onCopy: (String) -> Unit,
+    people: List<Person>,
+    onCall: (Person) -> Unit,
+    onAllowContacts: (() -> Unit)?,
 ) {
     val scrolled by rememberUpdatedState(onScrolled)
     Box(Modifier.fillMaxSize().systemBarsPadding().imePadding().padding(bottom = BAR_SPACE)) {
@@ -60,8 +66,18 @@ fun DrawerScreen(
             val results = remember(apps, query) { filterApps(apps, query) }
             val state = rememberLazyListState()
             LaunchedEffect(query) { state.scrollToItem(0) }
-            WheelPage(null, results, state, onOpen, onMenu, onClose, {}, scrolled)
-            if (results.isEmpty()) {
+            WheelPage(null, results, state, onOpen, onMenu, onClose, {}, scrolled) {
+                items(people, key = { "${it.name}/${it.number}" }) { p ->
+                    Column(
+                        Modifier.fillMaxWidth().quietClick { onCall(p) }.padding(horizontal = 28.dp, vertical = 6.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Txt(p.name, size = 24.sp, weight = FontWeight.SemiBold, align = TextAlign.Center, maxLines = 1)
+                        Txt("Call ${p.kind.lowercase()}  ·  ${p.number}", color = Palette.Muted, size = 13.sp, maxLines = 1)
+                    }
+                }
+            }
+            if (results.isEmpty() && people.isEmpty()) {
                 Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
                     val answer = remember(query) { sum(query) }
                     if (answer != null) {
@@ -71,6 +87,7 @@ fun DrawerScreen(
                         Txt("Nothing called “$query”", color = Palette.Muted, size = 15.sp, align = TextAlign.Center)
                         Spacer(Modifier.height(18.dp))
                         AppLabel("Add to tasks", 22.sp) { onAddTask(query) }
+                        if (onAllowContacts != null) AppLabel("Search contacts", 22.sp, onClick = onAllowContacts)
                         AppLabel("Search the web", 22.sp) { onWebSearch(query) }
                     }
                 }
@@ -105,6 +122,7 @@ private fun WheelPage(
     onClose: () -> Unit,
     onTitleHold: () -> Unit,
     onScrolled: () -> Unit,
+    footer: LazyListScope.() -> Unit = {},
 ) {
     val close by rememberUpdatedState(onClose)
     LaunchedEffect(state) {
@@ -133,7 +151,7 @@ private fun WheelPage(
             )
         }
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-            WheelList(apps, state, Modifier.fillMaxSize().nestedScroll(pullToClose), onOpen, onMenu)
+            WheelList(apps, state, Modifier.fillMaxSize().nestedScroll(pullToClose), onOpen, onMenu, footer)
             if (apps.isEmpty() && title != null) {
                 Txt("Empty. Hold the title to add apps.", color = Palette.Muted, size = 15.sp)
             }

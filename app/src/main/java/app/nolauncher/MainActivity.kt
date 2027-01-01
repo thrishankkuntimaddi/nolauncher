@@ -1,6 +1,9 @@
 package app.nolauncher
 
+import android.Manifest
+import android.app.DatePickerDialog
 import android.app.SearchManager
+import android.app.TimePickerDialog
 import android.app.role.RoleManager
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -13,6 +16,7 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.CalendarContract
 import android.provider.Settings
+import android.text.format.DateFormat
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -29,10 +33,10 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.imePadding
@@ -45,6 +49,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -61,6 +66,10 @@ import app.nolauncher.ui.panelWidth
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import app.nolauncher.data.AppEntry
+import app.nolauncher.data.Contacts
+import app.nolauncher.data.Person
+import app.nolauncher.data.Reminders
+import app.nolauncher.data.Task
 import app.nolauncher.data.FocusMode
 import app.nolauncher.data.GroupSeeder
 import app.nolauncher.data.Limits
@@ -84,12 +93,15 @@ import app.nolauncher.ui.HomeScreen
 import app.nolauncher.ui.LimitPicker
 import app.nolauncher.ui.LimitsScreen
 import app.nolauncher.ui.LocalIcons
-import app.nolauncher.ui.NotificationsScreen
+import app.nolauncher.ui.NotificationsSheet
+import app.nolauncher.ui.HALF_SHEET
 import app.nolauncher.ui.OnboardingScreen
 import app.nolauncher.ui.Palette
 import app.nolauncher.ui.PermissionItem
 import app.nolauncher.ui.PermissionsScreen
+import app.nolauncher.ui.AppTime
 import app.nolauncher.ui.RenameDialog
+import app.nolauncher.ui.ReportScreen
 import app.nolauncher.ui.SettingItem
 import app.nolauncher.ui.SettingsScreen
 import app.nolauncher.ui.SidePanels
@@ -97,20 +109,22 @@ import app.nolauncher.ui.TodoPanel
 import app.nolauncher.ui.WidgetsPanel
 import app.nolauncher.ui.WidgetsScreen
 import app.nolauncher.ui.filterApps
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.util.Calendar
 import kotlin.math.abs
 import kotlin.math.sign
 
 private enum class Screen {
-    Onboarding, Setup, Home, Drawer, Notifications, Blocked,
+    Onboarding, Setup, Home, Drawer, Blocked,
     Settings, Pick, Groups, GroupEdit, Limits, Permissions, Hidden,
-    City, Goal, Widgets,
+    City, Goal, Widgets, Report,
 }
 
 /** The ordered app lists you can customise. */
-private enum class ListKind { Home, Dock, Right }
+private enum class ListKind { Home, Dock, Left, Right }
 
-private const val SETUP_STEPS = 6
+private const val SETUP_STEPS = 7
 private const val LAYOUT_VERSION = 2
 
 class MainActivity : ComponentActivity() {
@@ -124,6 +138,7 @@ class MainActivity : ComponentActivity() {
     private var pickKind by mutableStateOf(ListKind.Home)
     private var pickReturn by mutableStateOf(Screen.Settings)
 
+    private var reportReturn by mutableStateOf(Screen.Settings)
     private var widgetsReturn by mutableStateOf(Screen.Settings)
 
     private var query by mutableStateOf("")
@@ -131,12 +146,17 @@ class MainActivity : ComponentActivity() {
     private var homeDock by mutableStateOf(false)
     private var focusSignal by mutableIntStateOf(0)
     private var homeReset by mutableIntStateOf(0)
+    /** Bumped when a reminder is tapped, to show the to-do list. */
+    private var tasksSignal by mutableIntStateOf(0)
 
     private var focusOn by mutableStateOf(false)
     private var focusAccess by mutableStateOf(false)
     private var isDefault by mutableStateOf(true)
     private var notifAccess by mutableStateOf(false)
     private var limitsEnforced by mutableStateOf(false)
+    private var contactsOk by mutableStateOf(false)
+    private var notifyOk by mutableStateOf(false)
+    private var onTime by mutableStateOf(false)
 
     private var blockedPkg by mutableStateOf<String?>(null)
     private var editingGroup by mutableStateOf<String?>(null)
@@ -145,11 +165,11 @@ class MainActivity : ComponentActivity() {
     private val roleRequest =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { isDefault = checkDefault() }
 
-    private var asking: Widget? = null
+    private var asking: String? = null
     private var couldExplain = false
     private val permissionRequest =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-            val permission = asking?.let { app.widgets.permissionFor(it) }
+            val permission = asking
             asking = null
             // Refused for good earlier: Android won't show the question again, so open the switch itself.
             if (!granted && permission != null && !couldExplain && !canExplain(permission)) {
@@ -167,6 +187,7 @@ class MainActivity : ComponentActivity() {
         focus = FocusMode(this)
         screen = if (app.prefs.onboarded) Screen.Home else Screen.Onboarding
         handleBlocked(intent)
+        handleTasks(intent)
         setContent { CompositionLocalProvider(LocalIcons provides app.icons) { Root() } }
     }
 
@@ -189,12 +210,15 @@ class MainActivity : ComponentActivity() {
         isDefault = checkDefault()
         notifAccess = NotifListener.hasAccess(this)
         limitsEnforced = LimitService.isEnabled(this)
+        contactsOk = Contacts.allowed(this)
+        notifyOk = Reminders.canNotify(this)
+        onTime = Reminders.onTime(this)
     }
 
     override fun onStop() {
         super.onStop()
         // Coming back to the phone should always land on the calm home screen.
-        if (screen == Screen.Drawer || screen == Screen.Notifications) screen = Screen.Home
+        if (screen == Screen.Drawer) screen = Screen.Home
         homeReset++
     }
 
@@ -204,6 +228,13 @@ class MainActivity : ComponentActivity() {
         // Home button pressed while we're already in front.
         if (screen != Screen.Onboarding && screen != Screen.Setup) screen = Screen.Home
         homeReset++
+        handleTasks(intent)
+    }
+
+    private fun handleTasks(intent: Intent?) {
+        if (intent?.getBooleanExtra(EXTRA_TASKS, false) != true) return
+        intent.removeExtra(EXTRA_TASKS)
+        if (screen == Screen.Home) tasksSignal++
     }
 
     private fun handleBlocked(intent: Intent?): Boolean {
@@ -222,6 +253,7 @@ class MainActivity : ComponentActivity() {
         val pinned by prefs.pinned.collectAsState()
         val dockKeys by prefs.dock.flow.collectAsState()
         val rightKeys by prefs.rightPanel.flow.collectAsState()
+        val leftKeys by prefs.leftPanel.flow.collectAsState()
         val hidden by prefs.hidden.collectAsState()
         val names by prefs.renames.collectAsState()
         val groups by prefs.groups.collectAsState()
@@ -240,6 +272,7 @@ class MainActivity : ComponentActivity() {
         fun resolve(keys: List<String>) = keys.mapNotNull { byKey[it] }.filter { it.key !in hidden }
         val homeApps = remember(byKey, pinned, hidden) { resolve(pinned) }
         val dockApps = remember(byKey, dockKeys, hidden) { resolve(dockKeys) }
+        val leftApps = remember(byKey, leftKeys, hidden) { resolve(leftKeys) }
         val rightApps = remember(byKey, rightKeys, hidden) { resolve(rightKeys) }
         val groupPages = remember(groups, byKey, hidden) {
             groups.map { g -> g to resolve(g.keys).sortedBy { it.label.lowercase() } }
@@ -258,6 +291,7 @@ class MainActivity : ComponentActivity() {
                 limits.seed(GroupSeeder.limits(ctx, rawApps))
                 if (prefs.dock.flow.value.isEmpty()) prefs.dock.set(GroupSeeder.dock(rawApps))
                 if (prefs.rightPanel.flow.value.isEmpty()) prefs.rightPanel.set(GroupSeeder.rightPanel(rawApps))
+                if (prefs.leftPanel.flow.value.isEmpty()) prefs.leftPanel.set(GroupSeeder.leftPanel(rawApps))
                 prefs.dedupe()
                 prefs.layoutVersion = LAYOUT_VERSION
             }
@@ -266,7 +300,7 @@ class MainActivity : ComponentActivity() {
         var menuFor by remember { mutableStateOf<AppEntry?>(null) }
         var renaming by remember { mutableStateOf<AppEntry?>(null) }
 
-        // ── Side panels: progress -3 (to-do alone) … -2 (to-do) … -1 (right panel) … 0 (closed) … +1 (widgets) … +2 (widgets alone)
+        // ── Side panels: -3 (to-do alone) -2 (to-do) -1 (right panel) 0 (closed) +1 (left panel) +2 (widgets) +3 (widgets alone)
         val scope = rememberCoroutineScope()
         val panel = remember { Animatable(0f) }
         // Where the panels rest, or are springing to. A swipe moves one stop from here, even mid-spring.
@@ -280,27 +314,63 @@ class MainActivity : ComponentActivity() {
         val panelDrag: (Float) -> Unit = { f ->
             dragged.floatValue += f
             val from = (panelStop - 1f).coerceAtLeast(-3f)
-            val to = (panelStop + 1f).coerceAtMost(2f)
+            val to = (panelStop + 1f).coerceAtMost(3f)
             scope.launch { panel.snapTo((panel.value + f).coerceIn(from, to)) }
         }
         val panelSettle: () -> Unit = {
             val d = dragged.floatValue
             dragged.floatValue = 0f
             // A short flick is enough, except to push the icons away: that takes a firmer one.
-            val needed = if ((panelStop == -2f && d < 0f) || (panelStop == 1f && d > 0f)) 0.25f else 0.08f
-            val stop = if (abs(d) > needed) (panelStop + sign(d)).coerceIn(-3f, 2f) else panelStop
+            val needed = if (abs(panelStop) == 2f && sign(d) == sign(panelStop)) 0.25f else 0.08f
+            val stop = if (abs(d) > needed) (panelStop + sign(d)).coerceIn(-3f, 3f) else panelStop
             if (stop != panelStop) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
             panelTo(stop)
         }
         val panelClose: () -> Unit = { panelTo(0f) }
-        LaunchedEffect(homeReset) { panelStop = 0f; panel.snapTo(0f); homeDock = false }
+
+        // ── Notifications: 0 (closed), 1 (the top half, home drops below), 2 (whole screen). Swiping up opens All apps.
+        val halfPx = with(LocalDensity.current) { LocalConfiguration.current.screenHeightDp.dp.toPx() } * HALF_SHEET
+        val tapPx = with(LocalDensity.current) { 48.dp.toPx() }
+        val sheet = remember { Animatable(0f) }
+        var sheetStop by remember { mutableFloatStateOf(0f) }
+        val pulled = remember { mutableFloatStateOf(0f) }
+        val sheetTo: (Float) -> Unit = { stop ->
+            sheetStop = stop
+            scope.launch { sheet.animateTo(stop, spring(1f, Spring.StiffnessMediumLow)) }
+        }
+        val sheetDrag: (Float) -> Unit = { dy ->
+            pulled.floatValue += dy
+            // The notifications belong to home itself, not to an open side panel.
+            if (panelStop == 0f) {
+                val from = (sheetStop - 1f).coerceAtLeast(0f)
+                val to = (sheetStop + 1f).coerceAtMost(2f)
+                scope.launch { sheet.snapTo((sheet.value + dy / halfPx).coerceIn(from, to)) }
+            }
+        }
+        val sheetSettle: () -> Unit = {
+            val d = pulled.floatValue
+            pulled.floatValue = 0f
+            if (sheetStop == 0f && d < -tapPx * 1.5f) {
+                sheetTo(0f)
+                drawerCollapsed = false
+                screen = Screen.Drawer
+            } else if (panelStop == 0f) {
+                // Opening it all the way takes a firmer pull.
+                val needed = if (sheetStop == 1f && d > 0f) tapPx * 2f else tapPx
+                val stop = if (abs(d) > needed) (sheetStop + sign(d)).coerceIn(0f, 2f) else sheetStop
+                if (stop != sheetStop) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                sheetTo(stop)
+            }
+        }
+        LaunchedEffect(homeReset) { panelStop = 0f; sheetStop = 0f; homeDock = false; sheet.snapTo(0f); panel.snapTo(0f) }
+        LaunchedEffect(tasksSignal) { if (tasksSignal > 0) panelTo(-2f) }
 
         // ── Search state is shared by the bar and the drawer.
         val keyboard = LocalSoftwareKeyboardController.current
         val focusManager = LocalFocusManager.current
         LaunchedEffect(panelStop) {
-            // Swiped away from the to-do list: stop writing.
-            if (panelStop > -2f && screen == Screen.Home) { keyboard?.hide(); focusManager.clearFocus() }
+            // Swiped away from the to-do list or the widgets: stop writing.
+            if (abs(panelStop) < 3f && screen == Screen.Home) { keyboard?.hide(); focusManager.clearFocus() }
         }
         LaunchedEffect(screen) {
             if (screen != Screen.Home) homeDock = false
@@ -310,6 +380,12 @@ class MainActivity : ComponentActivity() {
                 keyboard?.hide()
                 focusManager.clearFocus()
             }
+        }
+
+        val people by produceState(emptyList<Person>(), query, contactsOk) {
+            if (!contactsOk || query.isBlank()) { value = emptyList(); return@produceState }
+            delay(120)
+            value = Contacts.search(this@MainActivity, query)
         }
 
         val open: (AppEntry) -> Unit = { a ->
@@ -331,6 +407,7 @@ class MainActivity : ComponentActivity() {
             screen = when (screen) {
                 Screen.Hidden, Screen.Groups, Screen.Limits, Screen.Permissions -> Screen.Settings
                 Screen.Widgets -> widgetsReturn
+                Screen.Report -> reportReturn
                 Screen.Pick -> pickReturn
                 Screen.GroupEdit -> Screen.Groups
                 Screen.Setup -> when {
@@ -344,12 +421,15 @@ class MainActivity : ComponentActivity() {
         }
         BackHandler(enabled = screen == Screen.Home && homeDock) { homeDock = false }
         // Editors opened from a panel come back to it, so it can still be open behind them.
-        BackHandler(enabled = screen == Screen.Home && panel.value != 0f) { panelTo(panelStop - sign(panelStop)) }
+        BackHandler(enabled = screen == Screen.Home && panelStop != 0f) { panelTo(panelStop - sign(panelStop)) }
+
+        BackHandler(enabled = screen == Screen.Home && sheetStop != 0f) { sheetTo((sheetStop - 1f).coerceAtLeast(0f)) }
 
         // ── Shared lists for the editors.
         fun listFor(kind: ListKind) = when (kind) {
             ListKind.Home -> pinned
             ListKind.Dock -> dockKeys
+            ListKind.Left -> leftKeys
             ListKind.Right -> rightKeys
         }
         fun toggle(kind: ListKind, a: AppEntry) {
@@ -357,6 +437,7 @@ class MainActivity : ComponentActivity() {
             val ok = when (kind) {
                 ListKind.Home -> prefs.setPinned(a.key, a.key !in pinned)
                 ListKind.Dock -> prefs.dock.toggle(a.key)
+                ListKind.Left -> prefs.leftPanel.toggle(a.key)
                 ListKind.Right -> prefs.rightPanel.toggle(a.key)
             }
             val to = prefs.placeOf(a.key)
@@ -366,6 +447,7 @@ class MainActivity : ComponentActivity() {
         fun reorder(kind: ListKind, keys: List<String>) = when (kind) {
             ListKind.Home -> prefs.setPinnedOrder(keys)
             ListKind.Dock -> prefs.dock.set(keys)
+            ListKind.Left -> prefs.leftPanel.set(keys)
             ListKind.Right -> prefs.rightPanel.set(keys)
         }
         fun maxFor(kind: ListKind) = when (kind) {
@@ -376,6 +458,7 @@ class MainActivity : ComponentActivity() {
         val listText = mapOf(
             ListKind.Home to ("Home" to "Up to 7 names on your home screen."),
             ListKind.Dock to ("Dock" to "Small icons beside search. Scroll the dock sideways to see them all."),
+            ListKind.Left to ("Swipe right" to "These slide in from the left when you swipe right on home. Swipe right again for your widgets."),
             ListKind.Right to ("Swipe left" to "These slide in from the right when you swipe left on home. Swipe left again for your to-do list."),
         )
         @Composable
@@ -390,8 +473,11 @@ class MainActivity : ComponentActivity() {
 
         val permissionItems = listOf(
             PermissionItem("Default home", "So the home button always brings you here", isDefault, ::requestDefaultHome),
-            PermissionItem("Time limits", "Warns you and closes apps when their time is up", limitsEnforced, ::requestLimitEnforcement),
+            PermissionItem("Time limits", "Closes apps when their time is up. Also locks the phone when you double-tap home", limitsEnforced, ::requestLimitEnforcement),
             PermissionItem("Notification names", "Swipe down to see who's waiting — names only", notifAccess, ::requestNotifAccess),
+            PermissionItem("Task reminders", "Notifications for tasks you give a time", notifyOk, ::requestReminders),
+            PermissionItem("Reminders on time", "Without it Android may show them a few minutes late", onTime, ::requestOnTime),
+            PermissionItem("Contacts", "Find people to call from search", contactsOk) { askPermission(Manifest.permission.READ_CONTACTS) },
             PermissionItem("Focus", "The moon in the dock turns on Do Not Disturb", focusAccess) {
                 safeStart(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS))
             },
@@ -401,20 +487,22 @@ class MainActivity : ComponentActivity() {
         // second swipe would travel along with it and look like no movement at all.
         val panelPx = with(LocalDensity.current) { panelWidth(LocalConfiguration.current.screenWidthDp.dp).toPx() }
         val panelsMove = screen == Screen.Home && menuFor == null && limitFor == null && renaming == null
-        val swipePanels = if (!panelsMove) Modifier else Modifier.pointerInput(panelPx) {
+        // One direction at a time: the notifications don't move sideways, and the to-do list and widgets scroll.
+        val sideways = if (!panelsMove || sheetStop != 0f) Modifier else Modifier.pointerInput(panelPx) {
             detectHorizontalDragGestures(onDragEnd = panelSettle, onDragCancel = panelSettle) { change, dx ->
                 change.consume(); panelDrag(dx / panelPx)
             }
         }
-        Box(Modifier.fillMaxSize().background(Palette.Bg).then(swipePanels)) {
+        val upDown = if (!panelsMove || abs(panelStop) > 1f) Modifier else Modifier.pointerInput(halfPx) {
+            detectVerticalDragGestures(onDragEnd = sheetSettle, onDragCancel = sheetSettle) { change, dy ->
+                change.consume(); sheetDrag(dy)
+            }
+        }
+        Box(Modifier.fillMaxSize().background(Palette.Bg).then(sideways).then(upDown)) {
             AnimatedContent(
                 targetState = screen,
                 transitionSpec = {
                     when {
-                        targetState == Screen.Notifications ->
-                            (slideInVertically(tween(260)) { -it / 8 } + fadeIn(tween(220))) togetherWith fadeOut(tween(140))
-                        initialState == Screen.Notifications ->
-                            fadeIn(tween(220)) togetherWith (slideOutVertically(tween(200)) { -it / 8 } + fadeOut(tween(160)))
                         targetState == Screen.Drawer ->
                             (fadeIn(tween(220)) + slideInVertically(tween(260)) { it / 10 }) togetherWith fadeOut(tween(140))
                         else -> fadeIn(tween(220)) togetherWith fadeOut(tween(160))
@@ -440,12 +528,13 @@ class MainActivity : ComponentActivity() {
                         when (setupStep) {
                             0 -> ListEditor(ListKind.Home, step, "Next", next)
                             1 -> ListEditor(ListKind.Dock, step, "Next", next)
-                            2 -> WidgetsScreen(
+                            2 -> ListEditor(ListKind.Left, step, "Next", next)
+                            3 -> WidgetsScreen(
                                 on = widgetsOn, step = step, cta = "Next",
                                 onToggle = { app.widgets.setEnabled(it, it !in widgetsOn) }, onDone = next,
                             )
-                            3 -> ListEditor(ListKind.Right, step, "Next", next)
-                            4 -> LimitsScreen(
+                            4 -> ListEditor(ListKind.Right, step, "Next", next)
+                            5 -> LimitsScreen(
                                 apps = visible.distinctBy { it.packageName }.filterNot { isProtected(it.packageName) },
                                 limits = limitMap, pending = pendingMap, usage = usage, enforced = limitsEnforced,
                                 onEnable = ::requestLimitEnforcement, onPick = { limitFor = it },
@@ -459,11 +548,11 @@ class MainActivity : ComponentActivity() {
                         apps = homeApps,
                         onOpen = open,
                         onMenu = showMenu,
-                        onAllApps = { drawerCollapsed = false; screen = Screen.Drawer },
-                        onNotifications = { screen = Screen.Notifications },
                         onSettings = openSettings,
-                        panelProgress = panel.value,
-                        onPanelClose = { if (panel.value != 0f) panelClose() },
+                        panelNow = { panel.value },
+                        onPanelClose = { if (sheetStop != 0f) sheetTo(0f) else if (panel.value != 0f) panelClose() },
+                        onLock = { if (sheetStop == 0f && panelStop == 0f) lockPhone() },
+                        fall = { sheet.value.coerceAtMost(1f) * (halfPx / 2f + tapPx / 2f) },
                     )
 
                     Screen.Drawer -> DrawerScreen(
@@ -485,17 +574,9 @@ class MainActivity : ComponentActivity() {
                             else toast("Your list is full")
                         },
                         onCopy = ::copy,
-                    )
-
-                    Screen.Notifications -> NotificationsScreen(
-                        hasAccess = notifAccess,
-                        items = notifRows,
-                        onOpen = ::openFromNotification,
-                        onClear = { NotifListener.dismiss(it.keys) },
-                        onClearAll = { NotifListener.dismissAll() },
-                        onGrantAccess = ::requestNotifAccess,
-                        onAppInfo = ::openOwnAppInfo,
-                        onClose = { screen = Screen.Home },
+                        people = people,
+                        onCall = ::call,
+                        onAllowContacts = if (contactsOk) null else { { askPermission(Manifest.permission.READ_CONTACTS) } },
                     )
 
                     Screen.Blocked -> {
@@ -519,9 +600,13 @@ class MainActivity : ComponentActivity() {
                         listOf(
                             SettingItem("Home apps", "${homeApps.size} of ${Prefs.MAX_PINNED}") { editList(ListKind.Home, Screen.Settings) },
                             SettingItem("Dock", "${dockApps.size} quick apps beside search") { editList(ListKind.Dock, Screen.Settings) },
+                            SettingItem("Swipe right panel", "${leftApps.size} apps") { editList(ListKind.Left, Screen.Settings) },
                             SettingItem("Swipe left panel", "${rightApps.size} apps") { editList(ListKind.Right, Screen.Settings) },
-                            SettingItem("Widgets", "Swipe right · ${widgetsOn.size} of ${Widget.entries.size} on") {
+                            SettingItem("Widgets", "Swipe right twice · ${widgetsOn.size} of ${Widget.entries.size} on") {
                                 widgetsReturn = Screen.Settings; screen = Screen.Widgets
+                            },
+                            SettingItem("Report", "Tasks, daily activities, steps and app time") {
+                                reportReturn = Screen.Settings; screen = Screen.Report
                             },
                             SettingItem("Groups", "${groups.size} groups in All apps") { screen = Screen.Groups },
                             SettingItem(
@@ -592,6 +677,21 @@ class MainActivity : ComponentActivity() {
                         onPick = { limitFor = it },
                     )
 
+                    Screen.Report -> {
+                        val days by app.history.days.collectAsState()
+                        val activities by app.widgets.activities.collectAsState()
+                        val goal by app.widgets.goal.collectAsState()
+                        ReportScreen(
+                            days = days,
+                            activities = activities.map { it.name },
+                            tasksLeft = app.todos.tasks.count { !it.done && it.text.isNotBlank() },
+                            stepGoal = goal.steps,
+                            apps = limitMap.map { (pkg, limit) ->
+                                AppTime(all.firstOrNull { it.packageName == pkg }?.label ?: labelFor(pkg), ((usage[pkg] ?: 0L) / 60_000).toInt(), limit)
+                            }.filter { it.minutes > 0 }.sortedByDescending { it.minutes },
+                        )
+                    }
+
                     Screen.City -> CityScreen(app.widgets) { screen = Screen.Home }
 
                     Screen.Goal -> GoalScreen(app.widgets) { screen = Screen.Home }
@@ -624,6 +724,7 @@ class MainActivity : ComponentActivity() {
                     focusSignal = focusSignal,
                     onGo = {
                         filterApps(visible, query).firstOrNull()?.let(open)
+                            ?: people.firstOrNull()?.let(::call)
                             ?: sum(query)?.let(::copy)
                             ?: if (query.isNotBlank()) webSearch(query) else Unit
                     },
@@ -645,16 +746,23 @@ class MainActivity : ComponentActivity() {
                     modifier = Modifier
                         .navigationBarsPadding()
                         .imePadding()
-                        .graphicsLayer { if (screen == Screen.Home) alpha = 1f - abs(panel.value).coerceIn(0f, 1f) },
+                        .graphicsLayer {
+                            if (screen == Screen.Home) {
+                                alpha = (1f - abs(panel.value).coerceIn(0f, 1f)) * (1f - sheet.value.coerceIn(0f, 1f))
+                                translationY = sheet.value.coerceIn(0f, 1f) * size.height
+                            }
+                        },
                 )
             }
 
             if (screen == Screen.Home) {
                 SidePanels(
-                    progress = panel.value,
-                    left = {
+                    progressNow = { panel.value },
+                    left = leftApps,
+                    widgets = {
                         WidgetsPanel(
                             widgets = app.widgets,
+                            editing = panelStop == 3f,
                             onAllow = ::allowWidget,
                             onCity = { screen = Screen.City },
                             onGoal = { screen = Screen.Goal },
@@ -666,21 +774,34 @@ class MainActivity : ComponentActivity() {
                                 )
                             },
                             onEdit = { widgetsReturn = Screen.Home; screen = Screen.Widgets },
+                            onReport = { reportReturn = Screen.Home; screen = Screen.Report },
                         )
                     },
                     right = rightApps,
-                    todo = { TodoPanel(app.todos) },
+                    todo = { TodoPanel(app.todos, app.widgets, editing = panelStop == -3f, onRemind = ::pickReminder) },
                     onOpen = open,
                     onMenu = showMenu,
                     onEdit = { leftSide ->
-                        if (leftSide) {
-                            widgetsReturn = Screen.Home; screen = Screen.Widgets
-                        } else {
-                            panelClose()
-                            editList(ListKind.Right, Screen.Home)
-                        }
+                        panelClose()
+                        editList(if (leftSide) ListKind.Left else ListKind.Right, Screen.Home)
                     },
+                    onEditWidgets = { widgetsReturn = Screen.Home; screen = Screen.Widgets },
                     homeCount = homeApps.size,
+                )
+            }
+
+            if (screen == Screen.Home) {
+                NotificationsSheet(
+                    progressNow = { sheet.value },
+                    hasAccess = notifAccess,
+                    items = notifRows,
+                    onOpen = ::openFromNotification,
+                    onClear = { NotifListener.dismiss(it.keys) },
+                    onClearAll = { NotifListener.dismissAll() },
+                    onGrantAccess = ::requestNotifAccess,
+                    onAppInfo = ::openOwnAppInfo,
+                    onDrag = sheetDrag,
+                    onDragEnd = sheetSettle,
                 )
             }
 
@@ -764,10 +885,61 @@ class MainActivity : ComponentActivity() {
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && shouldShowRequestPermissionRationale(permission)
 
     private fun allowWidget(w: Widget) {
-        val permission = app.widgets.permissionFor(w) ?: return
-        asking = w
+        askPermission(app.widgets.permissionFor(w) ?: return)
+    }
+
+    private fun askPermission(permission: String) {
+        asking = permission
         couldExplain = canExplain(permission)
         permissionRequest.launch(permission)
+    }
+
+    private fun requestReminders() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !notifyOk) askPermission(Manifest.permission.POST_NOTIFICATIONS)
+        else openOwnAppInfo()
+    }
+
+    private fun requestOnTime() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !onTime) {
+            safeStart(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.fromParts("package", packageName, null)))
+        } else toast("Already on")
+    }
+
+    /** A date, then a time. A task that already has one can drop it here too. */
+    private fun pickReminder(task: Task) {
+        val at = Calendar.getInstance().apply {
+            if (task.remindAt != null) timeInMillis = task.remindAt else add(Calendar.HOUR_OF_DAY, 1)
+            if (task.remindAt == null) set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+        }
+        DatePickerDialog(this, { _, y, m, d ->
+            TimePickerDialog(this, { _, h, min ->
+                at.set(y, m, d, h, min)
+                if (at.timeInMillis <= System.currentTimeMillis()) {
+                    toast("That time has passed")
+                } else {
+                    app.todos.remindAt(task.id, at.timeInMillis)
+                    if (!notifyOk) requestReminders()
+                    else if (!onTime) toast("May be a few minutes late. Settings → Permissions → Reminders on time")
+                }
+            }, at.get(Calendar.HOUR_OF_DAY), at.get(Calendar.MINUTE), DateFormat.is24HourFormat(this)).show()
+        }, at.get(Calendar.YEAR), at.get(Calendar.MONTH), at.get(Calendar.DAY_OF_MONTH)).apply {
+            datePicker.minDate = System.currentTimeMillis() - 1000
+            if (task.remindAt != null) setButton(DatePickerDialog.BUTTON_NEUTRAL, "No reminder") { _, _ -> app.todos.remindAt(task.id, null) }
+        }.show()
+    }
+
+    /** Opens the dialler with the number filled in; you press call. */
+    private fun call(p: Person) {
+        safeStart(Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", p.number, null)))
+    }
+
+    private fun lockPhone() {
+        when {
+            Build.VERSION.SDK_INT < Build.VERSION_CODES.P -> toast("Locking needs Android 9 or newer")
+            !LimitService.isEnabled(this) -> toast("To lock with a double tap, turn on Time limits in Settings → Permissions")
+            !LimitService.lock() -> toast("Couldn't lock. Try again in a moment")
+        }
     }
 
     private fun requestNotifAccess() {
@@ -856,5 +1028,6 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         const val EXTRA_BLOCKED = "app.nolauncher.BLOCKED"
+        const val EXTRA_TASKS = "app.nolauncher.TASKS"
     }
 }

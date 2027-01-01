@@ -3,6 +3,7 @@ package app.nolauncher.service
 import android.os.Build
 import androidx.core.content.ContextCompat
 import android.accessibilityservice.AccessibilityService
+import android.annotation.SuppressLint
 import android.app.KeyguardManager
 import android.content.ComponentName
 import android.content.Context
@@ -80,7 +81,7 @@ class LimitService : AccessibilityService() {
             add("com.android.systemui")
             ContextCompat.getSystemService(this@LimitService, InputMethodManager::class.java)?.inputMethodList?.forEach { add(it.packageName) }
         }
-        running = true
+        instance = this
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
@@ -169,7 +170,7 @@ class LimitService : AccessibilityService() {
     override fun onInterrupt() = Unit
 
     override fun onDestroy() {
-        running = false
+        if (instance === this) instance = null
         handler.removeCallbacks(tick)
         hidePill()
         if (::limits.isInitialized) limits.flush()
@@ -177,9 +178,13 @@ class LimitService : AccessibilityService() {
     }
 
     companion object {
+        @SuppressLint("StaticFieldLeak")
         @Volatile
-        var running = false
-            private set
+        private var instance: LimitService? = null
+
+        /** Turns the screen off and locks, as the power button would (so fingerprint still unlocks). */
+        fun lock(): Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P &&
+            instance?.performGlobalAction(GLOBAL_ACTION_LOCK_SCREEN) == true
 
         fun isEnabled(context: Context): Boolean {
             val me = ComponentName(context, LimitService::class.java)
