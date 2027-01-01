@@ -40,12 +40,21 @@ import java.util.Locale
 import java.util.TimeZone
 import kotlin.math.roundToInt
 
-/** Minutes used today against the daily limit, for one app. */
-data class AppTime(val name: String, val minutes: Int, val limit: Int)
+/** Minutes used today, against the daily limit if it has one. */
+data class AppTime(val name: String, val minutes: Int, val limit: Int?)
 
-/** How the last 7 or 30 days went: tasks, daily activities, steps, and today's time in limited apps. */
+/** How the last 7 or 30 days went: tasks, daily activities, steps and screen time. */
 @Composable
-fun ReportScreen(days: Map<Long, DayRecord>, activities: List<String>, tasksLeft: Int, stepGoal: Int, apps: List<AppTime>) {
+fun ReportScreen(
+    days: Map<Long, DayRecord>,
+    activities: List<String>,
+    tasksLeft: Int,
+    stepGoal: Int,
+    screen: Map<Long, Int>,
+    apps: List<AppTime>,
+    /** Null once usage access is on. */
+    onAllowUsage: (() -> Unit)?,
+) {
     var span by remember { mutableIntStateOf(7) }
     val today = today()
     val range = (today - span + 1..today).toList()
@@ -91,11 +100,20 @@ fun ReportScreen(days: Map<Long, DayRecord>, activities: List<String>, tasksLeft
                     Bars(range, { days[it]?.steps?.toFloat() }) { "${n.format(it.toInt())} steps" }
                 }
             }
+            Card("Screen time") {
+                val counted = range.mapNotNull { screen[it] }
+                if (onAllowUsage != null) Action("Show my screen time", onAllowUsage)
+                else if (counted.isEmpty()) Note("Nothing counted yet.")
+                else {
+                    Figure(duration(counted.average().roundToInt()), "a day")
+                    Bars(range, { screen[it]?.toFloat() }) { duration(it.toInt()) }
+                }
+            }
             if (apps.isNotEmpty()) Card("App time today") {
                 apps.forEach { a ->
                     Row(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
                         Txt(a.name, size = 16.sp, maxLines = 1, modifier = Modifier.weight(1f))
-                        Txt("${a.minutes} of ${a.limit} min", color = if (a.minutes >= a.limit) Palette.Ink else Palette.Muted, size = 14.sp, modifier = Modifier.padding(start = 12.dp))
+                        Txt(if (a.limit == null) duration(a.minutes) else "${a.minutes} of ${a.limit} min", color = if (a.limit != null && a.minutes >= a.limit) Palette.Ink else Palette.Muted, size = 14.sp, modifier = Modifier.padding(start = 12.dp))
                     }
                 }
             }

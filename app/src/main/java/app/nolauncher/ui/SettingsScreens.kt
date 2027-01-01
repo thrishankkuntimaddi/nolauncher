@@ -397,6 +397,11 @@ fun AppChecklist(
     onToggle: (AppEntry) -> Unit,
     onReorder: (List<String>) -> Unit,
     onDone: () -> Unit,
+    /** Whether the list fills itself; null if it can't. */
+    auto: Boolean? = null,
+    onAuto: () -> Unit = {},
+    /** Null once usage access is on. */
+    onAllowUsage: (() -> Unit)? = null,
 ) {
     val byKey = remember(apps) { apps.associateBy { it.key } }
     // The drag handlers outlive recompositions: always read the latest list and callback.
@@ -448,6 +453,25 @@ fun AppChecklist(
         LazyColumn(state = state, contentPadding = PaddingValues(bottom = 120.dp)) {
             item(key = "header") {
                 Header(title, "$subtitle  ${selected.size}/$max" + if (selected.size > 1) "\nDrag ≡ to rearrange." else "", step)
+            }
+            if (auto != null) item(key = "auto") {
+                Row(
+                    Modifier.fillMaxWidth().quietClick(onClick = onAuto).padding(start = 28.dp, end = 28.dp, bottom = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Txt("Most used apps", size = 20.sp, weight = FontWeight.SemiBold)
+                        Txt("Fills itself once a day. Apps with a time limit stay out. Pick apps yourself and it turns off.", color = Palette.Muted, size = 14.sp)
+                    }
+                    Txt(
+                        if (auto) "On" else "Off", size = 15.sp, weight = FontWeight.SemiBold,
+                        color = if (auto) Palette.Ink else Palette.Faint, modifier = Modifier.padding(start = 12.dp),
+                    )
+                }
+                if (auto && onAllowUsage != null) Txt(
+                    "Allow app usage", size = 16.sp, weight = FontWeight.SemiBold,
+                    modifier = Modifier.quietClick(onClick = onAllowUsage).padding(start = 28.dp, end = 28.dp, bottom = 16.dp),
+                )
             }
             items(chosen, key = { it.key }) { app ->
                 val dragging = app.key == dragKey

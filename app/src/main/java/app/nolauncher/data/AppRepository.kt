@@ -79,8 +79,12 @@ class AppRepository(private val context: Context) {
         }
     }
 
+    /** Told about every app opened from here. */
+    var onLaunch: (AppEntry) -> Unit = {}
+
     fun launch(app: AppEntry): Boolean = runCatching {
         launcherApps.startMainActivity(app.component, app.user, null, null)
+        onLaunch(app)
     }.isSuccess
 
     fun openDetails(app: AppEntry): Boolean = runCatching {

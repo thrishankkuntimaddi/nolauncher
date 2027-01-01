@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
@@ -95,14 +94,14 @@ fun TodoPanel(todos: Todos, widgets: Widgets, editing: Boolean, onRemind: (Task)
     val reorder = rememberReorder({ todos.tasks.filterNot { it.done }.map { it.id } }) { id, by -> todos.move(id as Long, by) }
     DisposableEffect(editing) { onDispose { todos.dropBlank(); todos.forgetCleared() } }
     // Centred with the icons beside it; the keyboard, once up, uses that space instead.
-    val ime = with(density) { WindowInsets.ime.getBottom(this).toDp() }
+    val ime = if (LocalKeyboardClosed.current) 0.dp else with(density) { WindowInsets.ime.getBottom(this).toDp() }
 
     BoxWithConstraints(
         Modifier
             .fillMaxSize()
             .pointerInput(Unit) { detectTapGestures { focusManager.clearFocus() } }
             .systemBarsPadding()
-            .imePadding()
+            .keyboardPadding()
             .padding(bottom = (BAR_SPACE - ime).coerceAtLeast(0.dp)),
         contentAlignment = Alignment.Center,
     ) {

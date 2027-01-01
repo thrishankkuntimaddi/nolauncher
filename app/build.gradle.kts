@@ -15,8 +15,8 @@ android {
         applicationId = "app.nolauncher"
         minSdk = 21
         targetSdk = 36
-        versionCode = 12
-        versionName = "1.11"
+        versionCode = 13
+        versionName = "1.12"
     }
 
     // Release signing: reads a keystore.properties kept OUTSIDE the repo.

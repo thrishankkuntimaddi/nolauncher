@@ -26,6 +26,7 @@ Website (GitHub Pages, from `docs/`): https://thrishankkuntimaddi.github.io/nola
 - **AccessibilityService** (time limits): Play only allows this with a declaration form and a **prominent in-app disclosure** shown before the user turns it on (what it does, that it doesn't read content). Explain the core use: enforcing user-chosen app time limits. Be ready for review to ask for a short video of the feature. Not an "accessibility tool" (`isAccessibilityTool` stays false).
 - **Notification listener**: "who's waiting" — names and counts only.
 - **Widgets**: Bluetooth connect, read calendar, activity recognition — each asked for only when the user taps that widget.
+- **PACKAGE_USAGE_STATS** (usage access): optional, for most used apps and screen time. On-device only. Say so in the listing and in Data safety.
 - **READ_CONTACTS**: search only, asked for when the user taps "Search contacts". On-device, never stored.
 - **SCHEDULE_EXACT_ALARM / POST_NOTIFICATIONS**: task reminders the user sets.
 - The accessibility service also locks the screen on a double tap: mention it in the disclosure and declaration.

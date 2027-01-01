@@ -29,6 +29,20 @@ class History(context: Context) {
     private val _days = MutableStateFlow(read())
     val days: StateFlow<Map<Long, DayRecord>> = _days.asStateFlow()
 
+    private val _screen = MutableStateFlow(
+        runCatching { JSONObject(sp.getString(K_SCREEN, "{}")!!).let { o -> o.keys().asSequence().associate { it.toLong() to o.getInt(it) } } }.getOrDefault(emptyMap())
+    )
+    /** Minutes of screen time by day. */
+    val screen: StateFlow<Map<Long, Int>> = _screen.asStateFlow()
+
+    /** Android drops its older details, so a day never goes back down. */
+    fun screen(minutes: Map<Long, Int>) {
+        val next = (_screen.value + minutes.mapValues { (d, m) -> maxOf(m, _screen.value[d] ?: 0) }).filterKeys { it > today() - KEEP_DAYS }
+        if (next == _screen.value) return
+        _screen.value = next
+        sp.edit { putString(K_SCREEN, JSONObject(next.mapKeys { "${it.key}" }).toString()) }
+    }
+
     private fun update(day: Long, f: (DayRecord) -> DayRecord): Boolean {
         val old = _days.value[day]
         val new = f(old ?: DayRecord())
@@ -76,5 +90,6 @@ class History(context: Context) {
     private companion object {
         const val KEEP_DAYS = 366
         const val K_DAYS = "days"
+        const val K_SCREEN = "screen"
     }
 }
