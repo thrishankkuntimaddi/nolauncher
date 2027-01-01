@@ -30,7 +30,7 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 @Composable
-fun OnboardingScreen(onStart: () -> Unit) {
+fun OnboardingScreen(onRestore: () -> Unit, onStart: () -> Unit) {
     val t by rememberInfiniteTransition(label = "drift").animateFloat(
         0f, (2 * Math.PI).toFloat(),
         infiniteRepeatable(tween(18_000, easing = LinearEasing), RepeatMode.Restart),
@@ -68,12 +68,16 @@ fun OnboardingScreen(onStart: () -> Unit) {
                 color = Palette.Ink.copy(alpha = 0.6f), size = 16.sp, align = TextAlign.Center,
             )
         }
-        PrimaryButton(
-            "Get started",
-            Modifier.align(Alignment.BottomCenter).systemBarsPadding().fillMaxWidth()
-                .padding(horizontal = 24.dp, vertical = 24.dp),
-            onStart,
-        )
+        Column(
+            Modifier.align(Alignment.BottomCenter).systemBarsPadding().padding(horizontal = 24.dp, vertical = 12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            PrimaryButton("Get started", Modifier.fillMaxWidth(), onStart)
+            Txt(
+                "Restore a backup", color = Palette.Muted, size = 15.sp,
+                modifier = Modifier.quietClick(onClick = onRestore).padding(14.dp),
+            )
+        }
     }
 }
 

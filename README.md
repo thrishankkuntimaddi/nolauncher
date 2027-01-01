@@ -21,6 +21,7 @@ It doesn't give you more ways to open things — it gives you fewer, and holds y
   - Stricter limits apply now; looser ones (or removing one) only start **tomorrow**.
   - Studying? **One** 15-minute extension per app per day, after a 10-second pause.
 - **Who's waiting** — swipe down and home drops to make room for which apps have notifications: name, count, time. Never the content. Swipe down again, firmly, for the whole screen.
+- **Backup** — Settings → Save a backup writes your layout, tasks, routine, limits and report to one file you keep. Restore it from Settings or the welcome screen. If a time limit differs, the stricter one stays.
 - **Setup & Settings** — a step-by-step setup on first launch; everything is editable later from ⚙ in the dock.
 
 ## Gestures
@@ -40,8 +41,8 @@ It doesn't give you more ways to open things — it gives you fewer, and holds y
 
 ## Install
 
-1. Download `NoLauncher-v*.apk` from [Releases](../../releases/latest) and install it.
-   - **Play Protect "App blocked"?** Some regions block APKs that request Accessibility/notification access when installed from a browser. Install from a computer instead: enable USB debugging, then `adb install -r NoLauncher-v*.apk`.
+1. Download [NoLauncher.apk](../../releases/latest/download/NoLauncher.apk) and install it. Any phone with Android 5.0 or newer.
+   - **Play Protect "App blocked"?** Some regions block APKs that request Accessibility/notification access when installed from a browser. Install from a computer instead: enable USB debugging, then `adb install -r NoLauncher.apk`.
 2. Open **NoLauncher → Get started**, choose it as your default **Home app**, pick your essentials.
 3. The setup walks you through permissions (later: ⚙ → Permissions).
 

@@ -7,6 +7,10 @@ Website (GitHub Pages, from `docs/`): https://thrishankkuntimaddi.github.io/nola
 - Builds are signed with the key in `~/.android/nolauncher-signing/` (kept outside the repo; back it up somewhere safe — losing it means you can't update the app).
 - On Play Console choose **Play App Signing** (default). Google keeps the app-signing key; the key above becomes your **upload key**. Upload the `.aab` signed with it.
 
+## Website download
+
+The site links to `releases/latest/download/NoLauncher.apk`, so every GitHub release needs the signed APK attached under exactly that name.
+
 ## Before every upload
 
 1. Bump `versionCode` (+1) and `versionName` in `app/build.gradle.kts`. Play rejects a versionCode it has seen.
