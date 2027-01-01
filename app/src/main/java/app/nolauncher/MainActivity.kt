@@ -8,6 +8,8 @@ import android.app.role.RoleManager
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.ContentUris
+import android.app.AlertDialog
+import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color as AColor
@@ -69,6 +71,7 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import app.nolauncher.data.AppEntry
+import app.nolauncher.data.Backup
 import app.nolauncher.data.Contacts
 import app.nolauncher.data.Person
 import app.nolauncher.data.Reminders
@@ -117,7 +120,10 @@ import app.nolauncher.ui.WidgetsScreen
 import app.nolauncher.ui.filterApps
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
 import java.util.Calendar
+import java.util.Date
+import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.sign
 
@@ -174,6 +180,11 @@ class MainActivity : ComponentActivity() {
 
     private val roleRequest =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { isDefault = checkDefault() }
+
+    private val backupSave =
+        registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri -> if (uri != null) saveBackup(uri) }
+    private val backupOpen =
+        registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) openBackup(uri) }
 
     private var asking: String? = null
     private var couldExplain = false
@@ -556,7 +567,7 @@ class MainActivity : ComponentActivity() {
                 label = "screen",
             ) { s ->
                 when (s) {
-                    Screen.Onboarding -> OnboardingScreen(onStart = {
+                    Screen.Onboarding -> OnboardingScreen(onRestore = ::chooseBackup, onStart = {
                         if (!checkDefault()) requestDefaultHome()
                         setupStep = 0
                         screen = Screen.Setup
@@ -666,6 +677,11 @@ class MainActivity : ComponentActivity() {
                                 screen = Screen.Permissions
                             },
                             SettingItem("Hidden apps", if (hidden.isEmpty()) "None" else "${hidden.size} hidden") { screen = Screen.Hidden },
+                            SettingItem("Save a backup", "Layout, tasks, routine, limits and report, in a file you keep") {
+                                val date = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+                                tryDocuments { backupSave.launch("NoLauncher-backup-$date.json") }
+                            },
+                            SettingItem("Restore a backup", "Replaces what's here with the file you choose") { chooseBackup() },
                             SettingItem("Run setup again", "Walk through every step") { setupStep = 0; screen = Screen.Setup },
                             SettingItem("Phone settings", null) { safeStart(Intent(Settings.ACTION_SETTINGS)) },
                         )
@@ -946,6 +962,46 @@ class MainActivity : ComponentActivity() {
         asking = permission
         couldExplain = canExplain(permission)
         permissionRequest.launch(permission)
+    }
+
+    // ── Backup ──────────────────────────────────────────────────────────
+
+    // Some phones and emulators ship without Android's file picker.
+    private fun tryDocuments(open: () -> Unit) {
+        runCatching(open).onFailure { toast("Not available on this phone") }
+    }
+
+    /** File pickers label .json files differently, so any file can be picked; it's checked before use. */
+    private fun chooseBackup() = tryDocuments { backupOpen.launch(arrayOf("*/*")) }
+
+    private fun saveBackup(uri: Uri) {
+        app.limits.flush()
+        app.history.save()
+        val ok = runCatching {
+            contentResolver.openOutputStream(uri, "wt")!!.use { it.write(Backup.write(this).toByteArray()) }
+        }.isSuccess
+        toast(if (ok) "Backup saved" else "Couldn't save the backup")
+    }
+
+    private fun openBackup(uri: Uri) {
+        val backup = runCatching {
+            contentResolver.openInputStream(uri)!!.use { Backup.read(it.bufferedReader().readText()) }
+        }.getOrNull()
+        if (backup == null) { toast("That isn't a NoLauncher backup"); return }
+        AlertDialog.Builder(this)
+            .setTitle("Restore this backup?")
+            .setMessage("Saved ${DateFormat.getMediumDateFormat(this).format(Date(backup.savedAt))}. It replaces your layout, tasks, routine and report. If a time limit differs, the stricter one stays.")
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Restore") { _, _ ->
+                if (Backup.restore(this, backup)) restart() else toast("Couldn't restore the backup")
+            }
+            .show()
+    }
+
+    /** Everything in memory is from before the restore, so start from scratch. */
+    private fun restart() {
+        startActivity(Intent.makeRestartActivityTask(ComponentName(this, MainActivity::class.java)))
+        Runtime.getRuntime().exit(0)
     }
 
     private fun requestUsage() {

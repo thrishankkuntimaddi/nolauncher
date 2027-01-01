@@ -1,37 +1,115 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>NoLauncher</title><meta name="description" content="A calm Android home screen. No icons, no badges, no dots — just names, and limits that hold.">
+<title>NoLauncher: a calm home screen for Android</title>
+<meta name="description" content="Replace your phone's home screen with a few names on black. To-dos, a daily routine, widgets and app time limits. Free, for Android 5.0 and newer.">
+<meta name="theme-color" content="#000000">
+<meta property="og:title" content="NoLauncher: a calm home screen for Android">
+<meta property="og:description" content="A few names on black, instead of a wall of icons. Free and open source.">
+<meta property="og:image" content="https://thrishankkuntimaddi.github.io/nolauncher/img/share.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="img/icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="style.css"></head>
-<body><main>
-<h1>NoLauncher</h1>
-<p class="lead">A calm Android home screen. No icons, no badges, no dots — just names, and limits that hold.</p>
-<a class="btn" href="https://github.com/thrishankkuntimaddi/nolauncher/releases/latest">Download APK</a><a class="btn ghost" href="https://github.com/thrishankkuntimaddi/nolauncher">Source code</a>
-<p class="small">Android 5.0 or newer · free · open source</p>
-<h2>What it does</h2>
-<ul>
-<li><strong>Home</strong> — up to 7 essential apps as plain text on black.</li>
-<li><strong>Widgets</strong> — swipe right twice for the time, weather, steps, calendar, days left, screen time and batteries.</li>
-<li><strong>Side panels</strong> — swipe left or right for a short list of important apps.</li>
-<li><strong>Most used apps</strong> — the swipe right panel and dock can fill themselves with what you open most. Apps with a time limit stay out.</li>
-<li><strong>To do</strong> — swipe left twice for your daily activities, unticked again every midnight, and a plain checklist with reminders.</li>
-<li><strong>Report</strong> — how your tasks, activities, steps and screen time went over 7 or 30 days.</li>
-<li><strong>Search &amp; dock</strong> — search apps and contacts, do sums, or open a small dock of monochrome icons.</li>
-<li><strong>All apps</strong> — swipe up for an A–Z list, swipe sideways through groups.</li>
-<li><strong>Time limits</strong> — daily minutes per app; at zero the app closes. Stricter limits start now, looser ones tomorrow.</li>
-<li><strong>Who's waiting</strong> — swipe down to see which apps have notifications. Names only, never content.</li>
-<li><strong>Rearrange</strong> — drag apps into the order you want on home, the dock and the side panel.</li>
+<body>
+<header class="top"><a class="name" href="./">NoLauncher</a><nav><a href="#inside">What's inside</a><a href="#help">Help</a><a href="#download">Download</a></nav></header>
+<main class="home">
+
+<div class="hero">
+<div>
+<h1>Your phone, without the noise.</h1>
+<p class="lead">NoLauncher replaces your Android home screen with a few names on black. No icons shouting, no badges, no dots.</p>
+<a class="btn" id="get" href="https://github.com/thrishankkuntimaddi/nolauncher/releases/latest/download/NoLauncher.apk">Download for Android</a>
+<p class="note" id="note">Free. Android 5.0 and newer. About 1 MB.</p>
+</div>
+<div class="phone"><img src="img/home.webp" width="540" height="864" alt="The home screen: Phone, Messages, Calendar, Camera and Music as plain white words on black, with a search bar below."></div>
+</div>
+
+<section id="inside">
+<h2>Everything is one swipe away</h2>
+<p>Home stays nearly empty. The rest waits at the edges until you ask for it.</p>
+<div class="shots">
+<figure><div class="phone"><img loading="lazy" src="img/todo.webp" width="540" height="864" alt="A daily routine above a to-do list, beside two columns of small app icons."></div><figcaption><strong>Routine and to-dos</strong>Swipe left twice. Your routine resets itself every midnight.</figcaption></figure>
+<figure><div class="phone"><img loading="lazy" src="img/widgets.webp" width="540" height="864" alt="A large clock, weather, days left until a trip, and battery level."></div><figcaption><strong>Widgets</strong>Swipe right twice for time, weather, steps, calendar and more.</figcaption></figure>
+<figure><div class="phone"><img loading="lazy" src="img/apps.webp" width="540" height="864" alt="All apps as an A to Z list that fades away at the bottom."></div><figcaption><strong>All apps</strong>Swipe up. Swipe sideways to go through groups.</figcaption></figure>
+<figure><div class="phone"><img loading="lazy" src="img/report.webp" width="540" height="864" alt="A report with bar charts for tasks, daily activities and steps over seven days."></div><figcaption><strong>Report</strong>See how your week or month went.</figcaption></figure>
+</div>
+</section>
+
+<section>
+<h2>Small things that help</h2>
+<ul class="more">
+<li><strong>Time limits</strong>Give an app daily minutes. At zero it closes. Loosening a limit only starts tomorrow.</li>
+<li><strong>Most used apps</strong>A side panel and the dock can fill themselves with what you open most.</li>
+<li><strong>Who's waiting</strong>Swipe down to see which apps have notifications. Names and counts, never the text.</li>
+<li><strong>Search that answers</strong>Find apps and contacts, work out 15% of 240, or add a task.</li>
+<li><strong>Reminders</strong>Give any task a date and time.</li>
+<li><strong>Backup</strong>Save your setup to a file and bring it to your next phone.</li>
 </ul>
-<h2>Install</h2>
-<ol>
-<li>Download the latest <code>NoLauncher-v*.apk</code> from Releases and open it.</li>
-<li>If Play Protect blocks it, install from a computer instead: <code>adb install -r NoLauncher-v*.apk</code>.</li>
-<li>Open NoLauncher → <strong>Get started</strong> and choose it as your default Home app.</li>
-<li>Pick your essentials, dock, widgets and side panel. Settings are under ⚙ in the dock.</li>
-<li>Android 13+: if Accessibility or Notification access is greyed out, open <em>Settings → Apps → NoLauncher → ⋮ → Allow restricted settings</em>.</li>
+</section>
+
+<section id="download">
+<h2>Download</h2>
+<p id="version">NoLauncher is free and open source, with no ads and no account.</p>
+<div class="get">
+<div>
+<h3>On your Android phone</h3>
+<ol class="steps">
+<li><a href="https://github.com/thrishankkuntimaddi/nolauncher/releases/latest/download/NoLauncher.apk">Download NoLauncher.apk</a>.</li>
+<li>Open the file. If Android asks, allow your browser to install apps, then tap <strong>Install</strong>.</li>
+<li>Open NoLauncher, tap <strong>Get started</strong> and choose it as your Home app.</li>
 </ol>
-<h2>Privacy</h2>
-<p>NoLauncher works on your phone and the developer receives nothing. It uses the internet for one thing: the optional weather widget, once you choose a city. <a href="privacy.html">Privacy policy</a> · <a href="terms.html">Terms of service</a></p>
+</div>
+<div>
+<h3>Reading this on a computer?</h3>
+<p>Scan this with your phone's camera to open the page there.</p>
+<img class="qr" src="img/qr.svg" width="168" height="168" alt="QR code that opens this page's download section">
+</div>
+</div>
+</section>
+
+<section id="help">
+<h2>Help</h2>
+<details><summary>Will it work on my phone?</summary><p>Yes, on any Android phone with Android 5.0 (2014) or newer: Samsung, Xiaomi, vivo, OPPO, OnePlus, Pixel, Motorola and others. To check yours, open Settings → About phone → Android version. A few features need newer versions: locking with a double tap needs Android 9, and Focus needs Android 6.</p></details>
+<details id="iphone"><summary>What about iPhone?</summary><p>It can't run on an iPhone. Apple doesn't let any app replace the iPhone's home screen, so this isn't something NoLauncher can add.</p></details>
+<details><summary>Android says the app is blocked or unsafe</summary><p>Android is careful with apps from outside the Play Store, and in some countries Play Protect blocks ones that ask for accessibility or notification access. If that happens, you can install from a computer: turn on USB debugging, connect the phone and run <code>adb install -r NoLauncher.apk</code>. The <a href="https://github.com/thrishankkuntimaddi/nolauncher">source code</a> is public if you want to check what it does.</p></details>
+<details><summary>A permission switch is greyed out</summary><p>Android 13 and newer hold back some switches for apps installed from a file. Open Settings → Apps → NoLauncher → ⋮ → <strong>Allow restricted settings</strong>, then try again. Every permission is optional.</p></details>
+<details><summary>“App not installed” when updating</summary><p>Version 1.7 and older were signed with a different key, so Android won't update them. Uninstall the old version, then install the new one. This clears your setup in the old version.</p></details>
+<details><summary>How do I go back to my old home screen?</summary><p>Open Settings → Apps → Default apps → Home app and pick your old one, or simply uninstall NoLauncher.</p></details>
+<details><summary>All gestures</summary>
+<table>
+<tr><td>Swipe right</td><td>A panel of apps. Again: widgets. Again, firmly: full screen.</td></tr>
+<tr><td>Swipe left</td><td>A panel of apps. Again: routine and to-dos. Again, firmly: full screen, to edit.</td></tr>
+<tr><td>Swipe up</td><td>All apps</td></tr>
+<tr><td>Swipe down</td><td>Who's waiting. Again, firmly: full screen.</td></tr>
+<tr><td>Double-tap home</td><td>Lock the phone</td></tr>
+<tr><td>Hold an app</td><td>Rename, hide, time limit, uninstall</td></tr>
+<tr><td>Hold an empty spot</td><td>Settings</td></tr>
+</table><p></p></details>
+</section>
+
+<section>
+<h2>What you do stays on your phone</h2>
+<p>There is no account, no ads and no tracking, and the developer receives nothing. The app goes online for one thing: the weather, once you choose a city. Read the <a href="privacy.html">privacy policy</a>.</p>
+</section>
 
 </main>
-<footer><a href="index.html">NoLauncher</a><a href="privacy.html">Privacy</a><a href="terms.html">Terms</a><a href="https://github.com/thrishankkuntimaddi/nolauncher">GitHub</a></footer>
+<footer><a href="privacy.html">Privacy</a><a href="terms.html">Terms</a><a href="https://github.com/thrishankkuntimaddi/nolauncher">Source code</a><a href="https://github.com/thrishankkuntimaddi/nolauncher/issues">Report a problem</a></footer>
+<script>
+// Everything works without this; it only fits the page to the visitor.
+(function () {
+  var ua = navigator.userAgent, get = document.getElementById('get'), note = document.getElementById('note');
+  if (/iPhone|iPad|iPod/.test(ua)) {
+    get.textContent = 'See why not on iPhone'; get.href = '#iphone';
+    document.getElementById('iphone').open = true;
+    note.textContent = 'NoLauncher is for Android. Apple doesn\u2019t allow other home screens.';
+  } else if (!/Android/.test(ua)) {
+    get.textContent = 'Get it on your phone'; get.href = '#download';
+  }
+  fetch('https://api.github.com/repos/thrishankkuntimaddi/nolauncher/releases/latest').then(function (r) { return r.ok ? r.json() : null; }).then(function (r) {
+    var apk = r && r.assets.filter(function (a) { return a.name === 'NoLauncher.apk'; })[0];
+    if (!apk) return;
+    var day = new Date(r.published_at).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' });
+    document.getElementById('version').textContent = 'Version ' + r.tag_name.replace(/^v/, '') + ', ' + day + ', ' + (apk.size / 1e6).toFixed(1) + ' MB. Free and open source, with no ads and no account.';
+  }).catch(function () {});
+})();
+</script>
 </body></html>
