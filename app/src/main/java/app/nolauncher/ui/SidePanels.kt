@@ -1,7 +1,6 @@
 package app.nolauncher.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -11,21 +10,22 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
@@ -34,9 +34,13 @@ import androidx.compose.ui.unit.min
 import androidx.compose.ui.unit.sp
 import app.nolauncher.data.AppEntry
 import kotlin.math.abs
+import kotlin.math.sign
 
 /** Width of the strip where home's apps sit as small icons while a panel is open. */
 val ICON_STRIP = 76.dp
+
+/** The second icon column, when the to-do list is open. */
+private val SECOND_STRIP = 56.dp
 
 /** One row on home and in the panels — shared so names line up with icons. */
 val HOME_ROW = 48.dp
@@ -44,64 +48,70 @@ val HOME_ROW = 48.dp
 /** The panel takes everything except the icon strip (capped on tablets/foldables). */
 fun panelWidth(screen: Dp): Dp = min(screen - ICON_STRIP, 520.dp)
 
+/** What the two icon columns take beside the to-do list or the widgets. */
+internal fun iconColumns(screen: Dp): Dp = screen - panelWidth(screen) + SECOND_STRIP
+
 /**
- * progress: 0 = closed, +1 = left panel fully open (came from a swipe right),
- * -1 = right panel fully open (came from a swipe left). Home slides aside and stays visible in the
- * remaining strip. The left panel holds the widgets, the right one app names. Pure black, no tint.
+ * Both sides work alike, stop by stop. Swiping left: -1 = right panel, -2 = to-do list with the panel's
+ * names turned into a second column of icons, -3 = to-do list alone. Swiping right: +1 = left panel,
+ * +2 = widgets, +3 = widgets alone. 0 = closed. Home slides aside and stays visible in the remaining
+ * strip until the last stop pushes the icons off. Pure black, no tint.
  */
 @Composable
 fun SidePanels(
-    progress: Float,
-    left: @Composable () -> Unit,
+    progressNow: () -> Float,
+    left: List<AppEntry>,
     right: List<AppEntry>,
-    onDrag: (dxFraction: Float) -> Unit,
-    onDragEnd: () -> Unit,
-    onClose: () -> Unit,
+    widgets: @Composable () -> Unit,
+    todo: @Composable () -> Unit,
     onOpen: (AppEntry) -> Unit,
     onMenu: (AppEntry) -> Unit,
     onEdit: (leftSide: Boolean) -> Unit,
+    onEditWidgets: () -> Unit,
     homeCount: Int,
 ) {
-    if (progress == 0f) return
-    val drag by rememberUpdatedState(onDrag)
-    val end by rememberUpdatedState(onDragEnd)
+    // Only which side is open and whether it has landed rebuild anything. The movement itself is read
+    // while placing, so each frame of a swipe just shifts what's already drawn.
+    val side by remember(progressNow) { derivedStateOf { sign(progressNow()) } }
+    val landed by remember(progressNow) { derivedStateOf { abs(progressNow()) >= 1f } }
+    if (side == 0f) return
+    val fromLeft = side > 0f
+    val apps = if (fromLeft) left else right
+    // How far the to-do list or the widgets are in, and then how far they have pushed the icons away.
+    val second = remember(progressNow) { { (abs(progressNow()) - 1f).coerceIn(0f, 1f) } }
+    val alone = remember(progressNow) { { (abs(progressNow()) - 2f).coerceIn(0f, 1f) } }
+    val k = remember(second) { { smooth(second()) } }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val w = panelWidth(maxWidth)
-        val wPx = constraints.maxWidth * (w / maxWidth)
-        val fromLeft = progress > 0
-        val p = abs(progress)
-        val dragMod = Modifier.pointerInput(Unit) {
-            detectHorizontalDragGestures(onDragEnd = { end() }, onDragCancel = { end() }) { change, dx ->
-                change.consume(); drag(dx / wPx)
-            }
-        }
+        val screen = maxWidth
+        val w = panelWidth(screen)
+        val icons = iconColumns(screen)
 
-        val x = if (fromLeft) -w * (1f - p) else maxWidth - w * p
         Box(
             Modifier
-                .offset(x = x)
-                .width(w)
+                .slide(width = { w }) {
+                    val out = w * (1f - abs(progressNow()).coerceAtMost(1f)) + icons * -alone()
+                    if (fromLeft) -out else screen - w + out
+                }
                 .fillMaxHeight()
                 .background(Color.Black)
-                .then(dragMod)
                 .pointerInput(fromLeft) { detectTapGestures(onLongPress = { onEdit(fromLeft) }) }
                 // Same frame as home, so both columns share one centre line.
-                .then(if (fromLeft) Modifier else Modifier.systemBarsPadding().padding(bottom = BAR_SPACE)),
+                .systemBarsPadding().padding(bottom = BAR_SPACE),
         ) {
-            if (fromLeft) {
-                left()
-                return@Box
-            }
-            val apps = right
             // Rows share home's grid: same height, and when the two lists differ by an odd
             // number of apps, nudge by half a row so every name sits level with an icon.
             val nudge = if ((homeCount - apps.size) % 2 != 0 && homeCount > 0) HOME_ROW / 2 else 0.dp
             Column(
                 Modifier
-                    .align(Alignment.Center)
+                    .align(if (fromLeft) Alignment.CenterEnd else Alignment.CenterStart)
                     .offset(y = nudge)
-                    .fillMaxWidth()
+                    // Narrows to its own strip, so home's icons beside it stay tappable.
+                    .layout { m, c ->
+                        val now = (w - (w - SECOND_STRIP) * second()).roundToPx()
+                        val placed = m.measure(c.copy(minWidth = now, maxWidth = now))
+                        layout(now, placed.height) { placed.place(0, 0) }
+                    }
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = 4.dp),
                 verticalArrangement = Arrangement.Top,
@@ -112,14 +122,38 @@ fun SidePanels(
                         "Nothing here yet.\nHold to choose apps.",
                         color = Palette.Muted, size = 15.sp,
                         align = TextAlign.Center,
+                        modifier = Modifier.graphicsLayer { alpha = 1f - k() },
                     )
                 }
-                apps.forEach { app ->
-                    Box(Modifier.height(HOME_ROW), contentAlignment = Alignment.Center) {
-                        AppLabel(app.label, 30.sp, onLongClick = { onMenu(app) }) { onOpen(app) }
-                    }
-                }
+                apps.forEach { app -> AppRow(app, k, onOpen, onMenu) }
             }
         }
+        // Ready just off the edge as soon as the first panel lands, so the next swipe starts smoothly.
+        if (landed) {
+            Box(
+                Modifier
+                    .slide(width = { screen - icons * (1f - alone()) }) {
+                        val away = (screen - icons) * (1f - second())
+                        if (fromLeft) -away else icons * (1f - alone()) + away
+                    }
+                    .fillMaxHeight()
+                    .background(Color.Black)
+                    .then(if (fromLeft) Modifier.pointerInput(Unit) { detectTapGestures(onLongPress = { onEditWidgets() }) } else Modifier)
+                    // Alone, the content sits evenly between the edges.
+                    .layout { m, c ->
+                        val pad = (12.dp * alone()).roundToPx()
+                        val placed = m.measure(c.copy(minWidth = c.maxWidth - pad, maxWidth = c.maxWidth - pad))
+                        layout(c.maxWidth, placed.height) { placed.place(if (fromLeft) 0 else pad, 0) }
+                    },
+                contentAlignment = Alignment.Center,
+            ) { if (fromLeft) widgets() else todo() }
+        }
     }
+}
+
+/** A column of the screen that moves sideways. [x] is read only when placing, on a layer, so nothing inside redraws. */
+private fun Modifier.slide(width: () -> Dp, x: () -> Dp) = layout { m, c ->
+    val w = width().roundToPx()
+    val placed = m.measure(c.copy(minWidth = w, maxWidth = w))
+    layout(c.maxWidth, placed.height) { placed.placeWithLayer(x().roundToPx(), 0) }
 }

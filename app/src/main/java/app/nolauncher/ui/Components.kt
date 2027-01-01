@@ -37,6 +37,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
@@ -61,6 +62,7 @@ fun Txt(
     align: TextAlign = TextAlign.Start,
     family: FontFamily = FontFamily.Default,
     maxLines: Int = Int.MAX_VALUE,
+    decoration: TextDecoration? = null,
 ) {
     BasicText(
         text = text,
@@ -71,6 +73,7 @@ fun Txt(
             fontWeight = weight,
             textAlign = align,
             fontFamily = family,
+            textDecoration = decoration,
             letterSpacing = if (size.value >= 24) (-0.3).sp else 0.sp,
         ),
         maxLines = maxLines,

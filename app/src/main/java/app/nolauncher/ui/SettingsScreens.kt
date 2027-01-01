@@ -77,8 +77,9 @@ fun SettingsScreen(items: List<SettingItem>) {
         items.forEach { SettingRow(it.title, it.detail, it.onClick) }
         Spacer(Modifier.height(28.dp))
         Txt(
-            "Swipe right on home — widgets · left — your panel\nSwipe up — all apps (swipe sideways there for groups)\n" +
-                "Swipe down — who's waiting\nLong-press an app — options & time limit\n" +
+            "Swipe right on home — your panel, then widgets\nSwipe left — your panel, then your to-do list\n" +
+                "Swipe once more, firmly — fill the screen and edit\nSwipe up — all apps (swipe sideways there for groups)\n" +
+                "Swipe down — who's waiting\nDouble-tap home — lock the phone\nLong-press an app — options & time limit\n" +
                 "Long-press the dock — edit dock · long-press home — settings",
             color = Palette.Faint,
             size = 14.sp,
@@ -137,12 +138,12 @@ fun PermissionsScreen(
     }
 }
 
-/** Which widgets show in the panel you swipe right to. */
+/** Which widgets show when you swipe right twice. */
 @Composable
 fun WidgetsScreen(on: Set<Widget>, step: String?, cta: String, onToggle: (Widget) -> Unit, onDone: () -> Unit) {
     Box(Modifier.fillMaxSize().systemBarsPadding()) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 120.dp)) {
-            Header("Widgets", "Swipe right on home to see them.", step)
+            Header("Widgets", "Swipe right twice on home to see them.", step)
             Widget.entries.forEach { w ->
                 Row(
                     Modifier.fillMaxWidth().quietClick { onToggle(w) }.padding(horizontal = 28.dp, vertical = 12.dp),

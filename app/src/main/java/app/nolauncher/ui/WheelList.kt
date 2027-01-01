@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.runtime.Composable
@@ -29,6 +30,7 @@ fun WheelList(
     modifier: Modifier = Modifier,
     onOpen: (AppEntry) -> Unit,
     onMenu: (AppEntry) -> Unit,
+    footer: LazyListScope.() -> Unit = {},
 ) {
     BoxWithConstraints(modifier) {
         val edge = maxHeight * 0.30f
@@ -66,6 +68,7 @@ fun WheelList(
                         },
                 )
             }
+            footer()
         }
     }
 }

@@ -36,6 +36,8 @@ class Prefs(context: Context) {
     val dock = KeyList(K_DOCK, MAX_DOCK)
     /** Panel that slides in from the right (swipe left on home). */
     val rightPanel = KeyList(K_RIGHT, MAX_PANEL)
+    /** Panel that slides in from the left (swipe right on home). */
+    val leftPanel = KeyList(K_LEFT, MAX_PANEL)
 
     inner class KeyList(private val prefKey: String, val max: Int) {
         private val _flow = MutableStateFlow(
@@ -68,6 +70,7 @@ class Prefs(context: Context) {
     fun placeOf(key: String): String? = when (key) {
         in _pinned.value -> "Home"
         in rightPanel.flow.value -> "Swipe left"
+        in leftPanel.flow.value -> "Swipe right"
         in dock.flow.value -> "Dock"
         else -> null
     }
@@ -77,14 +80,17 @@ class Prefs(context: Context) {
         if (key in _pinned.value) setPinned(key, false)
         dock.remove(key)
         rightPanel.remove(key)
+        leftPanel.remove(key)
     }
 
-    /** Clears duplicates from older versions or the automatic layout: home wins, then swipe left, then the dock. */
+    /** Clears duplicates from older versions or the automatic layout: home wins, then swipe left, swipe right and the dock. */
     fun dedupe() {
         val home = _pinned.value.toSet()
         val panel = rightPanel.flow.value.filter { it !in home }
         if (panel != rightPanel.flow.value) rightPanel.set(panel)
-        val rest = dock.flow.value.filter { it !in home && it !in panel }
+        val left = leftPanel.flow.value.filter { it !in home && it !in panel }
+        if (left != leftPanel.flow.value) leftPanel.set(left)
+        val rest = dock.flow.value.filter { it !in home && it !in panel && it !in left }
         if (rest != dock.flow.value) dock.set(rest)
     }
 
@@ -138,7 +144,7 @@ class Prefs(context: Context) {
         sp.edit { putStringSet(K_HIDDEN, next) }
         if (hide) {
             setPinned(key, false)
-            dock.remove(key); rightPanel.remove(key)
+            dock.remove(key); rightPanel.remove(key); leftPanel.remove(key)
         }
     }
 
@@ -158,6 +164,7 @@ class Prefs(context: Context) {
         private const val K_LAYOUT_VERSION = "layout_version"
         private const val K_DOCK = "dock"
         private const val K_RIGHT = "panel_right"
+        private const val K_LEFT = "panel_left"
         const val MAX_DOCK = 12
         const val MAX_PANEL = 10
     }

@@ -27,14 +27,12 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
-import java.util.TimeZone
 import kotlin.math.roundToInt
 
 enum class Widget(val title: String, val what: String) {
     Clock("Clock & date", "The time, large, and today's date"),
     Weather("Weather", "For a city you choose. Uses the internet, never your location"),
     Battery("Batteries", "This phone and connected Bluetooth devices"),
-    Activities("Daily activities", "A short list you tick off. It starts fresh every day"),
     Steps("Steps & calories", "Counted by your phone's step sensor, against your daily goal"),
     Days("Days left", "Countdown to the dates that matter to you"),
     Calendar("Calendar", "What's left on your calendar today"),
@@ -62,7 +60,7 @@ data class CalEvent(val id: Long, val title: String, val begin: Long, val end: L
  * Everything the widgets panel shows. Only works while the launcher is in front
  * ([start] … [stop]); there is no background service and nothing polls.
  */
-class Widgets(private val context: Context) {
+class Widgets(private val context: Context, private val history: History) {
     private val sp = context.getSharedPreferences("nolauncher_widgets", Context.MODE_PRIVATE)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var running = false
@@ -134,6 +132,7 @@ class Widgets(private val context: Context) {
         running = false
         listOf(timeReceiver, batteryReceiver, bluetoothReceiver).forEach { runCatching { context.unregisterReceiver(it) } }
         sensors?.unregisterListener(stepListener)
+        history.save()
     }
 
     /** Re-reads everything; also called after a permission or a switch changes. */
@@ -276,7 +275,9 @@ class Widgets(private val context: Context) {
             putLong(K_STEP_DAY, t); putLong(K_STEP_LAST, total)
             putLong(K_STEP_BASE, base); putLong(K_STEP_CARRY, carry)
         }
-        _steps.value = (carry + total - base).toInt()
+        val steps = (carry + total - base).toInt()
+        _steps.value = steps
+        history.steps(t, steps)
     }
 
     fun setGoal(g: StepGoal) {
@@ -305,7 +306,8 @@ class Widgets(private val context: Context) {
 
     private fun rollover() {
         val t = today()
-        if (t == day) return
+        // A day with nothing ticked still counts in the report.
+        if (t == day) { history.activities(day, _activities.value); return }
         day = t
         saveActivities(_activities.value.map { it.copy(done = false) })
     }
@@ -323,23 +325,31 @@ class Widgets(private val context: Context) {
         saveActivities(_activities.value.map { if (it.name == name) it.copy(done = !it.done) else it })
     }
 
+    /** Returns false if the new name is empty or taken. */
+    fun renameActivity(name: String, to: String): Boolean {
+        val clean = to.trim()
+        if (clean == name) return true
+        if (clean.isEmpty() || _activities.value.any { it.name != name && it.name.equals(clean, ignoreCase = true) }) return false
+        history.rename(name, clean)
+        saveActivities(_activities.value.map { if (it.name == name) it.copy(name = clean) else it })
+        return true
+    }
+
+    fun moveActivity(name: String, by: Int) = saveActivities(_activities.value.moved(_activities.value.indexOfFirst { it.name == name }, by))
+
     fun removeActivity(name: String) = saveActivities(_activities.value.filterNot { it.name == name })
 
     private fun saveActivities(list: List<DayActivity>) {
         _activities.value = list
         val json = JSONArray().apply { list.forEach { put(JSONObject().put("name", it.name).put("done", it.done)) } }
         sp.edit { putString(K_ACTIVITIES, json.toString()); putLong(K_DAY, day) }
+        history.activities(day, list)
     }
 
     private fun readActivities(): List<DayActivity> = runCatching {
         val a = JSONArray(sp.getString(K_ACTIVITIES, "[]"))
         (0 until a.length()).map { a.getJSONObject(it) }.map { DayActivity(it.getString("name"), it.getBoolean("done")) }
     }.getOrDefault(emptyList())
-
-    fun today(): Long {
-        val now = System.currentTimeMillis()
-        return (now + TimeZone.getDefault().getOffset(now)).floorDiv(86_400_000L)
-    }
 
     private fun receiver(f: (Intent) -> Unit) = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) = f(intent)
@@ -361,3 +371,7 @@ class Widgets(private val context: Context) {
         private const val K_STEP_CARRY = "step_carry"
     }
 }
+
+/** The same list with item [i] moved by [by] places; unchanged if that would leave the list. */
+fun <T> List<T>.moved(i: Int, by: Int): List<T> =
+    if (i !in indices || i + by !in indices) this else toMutableList().apply { add(i + by, removeAt(i)) }

@@ -231,6 +231,16 @@ object GroupSeeder {
         max = 8,
     )
 
+    /** Swipe right → people. */
+    fun leftPanel(apps: List<AppEntry>) = pick(
+        apps,
+        listOf("com.whatsapp", "com.whatsapp.w4b"),
+        listOf("com.google.android.dialer", "com.android.dialer", "com.samsung.android.dialer"),
+        listOf("com.google.android.apps.messaging", "com.android.mms", "com.samsung.android.messaging"),
+        listOf("com.google.android.gm"),
+        max = Prefs.MAX_PANEL,
+    )
+
     /** Swipe left → money. */
     fun rightPanel(apps: List<AppEntry>) = pick(
         apps,
